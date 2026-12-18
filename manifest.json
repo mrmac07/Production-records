@@ -1,14 +1,14 @@
 {
-  "name": "Flush Out Record — ANBROS",
-  "short_name": "Flush Out",
-  "description": "ANBROS INDUSTRIES(S) PTE LTD — ANBP/PROD/F008 Edge-Editable PDF Flush Out Record Builder",
+  "name": "ANBROS PFO & PCO Record Builder",
+  "short_name": "PFO / PCO",
+  "description": "ANBROS INDUSTRIES(S) PTE LTD — Flush Out (ANBP/PROD/F008) & Change Over (ANBP/PROD/F025) Editable PDF Builder",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0F172A",
   "theme_color": "#0077D4",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "./assets/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

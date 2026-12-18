@@ -3,604 +3,120 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Flush Out Record — ANBP/PROD/F008</title>
+<title>ANBROS — PFO & PCO Record Builder</title>
 <link rel="manifest" href="./manifest.json" />
-<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
 <meta name="theme-color" content="#0077D4" />
+<link rel="stylesheet" href="./css/styles.css" />
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<style>
-  :root {
-    --bg: #f1f5f9;
-    --surface: #ffffff;
-    --surface-2: #f8fafc;
-    --border: #cbd5e1;
-    --text: #0f172a;
-    --muted: #64748b;
-    --accent: #0077D4;
-    --accent-hover: #005fa8;
-    --danger: #dc2626;
-    --success: #059669;
-    --fill-color: #0077D4;
-    --shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
-    --radius: 14px;
-  }
-  [data-theme="dark"] {
-    --bg: #0b1120;
-    --surface: #1e293b;
-    --surface-2: #0f172a;
-    --border: #334155;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    min-height: 100vh;
-    padding-bottom: 48px;
-  }
-
-  /* Top Bar */
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    padding: 12px 18px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .brand img { width: 34px; height: 34px; border-radius: 8px; }
-  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.2; }
-  .brand small { display: block; font-size: 11px; color: var(--muted); }
-
-  .status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-    background: rgba(5, 150, 105, 0.12);
-    color: var(--success);
-  }
-  .status-pill.warn {
-    background: rgba(217, 119, 6, 0.15);
-    color: #d97706;
-    cursor: pointer;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .btn {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    padding: 8px 13px;
-    border-radius: 10px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: all 0.15s ease;
-  }
-  .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
-  .btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .btn-primary:hover { background: var(--accent-hover); filter: none; }
-  .btn-danger {
-    color: var(--danger);
-    border-color: rgba(220, 38, 38, 0.35);
-    background: rgba(220, 38, 38, 0.06);
-  }
-  .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
-
-  /* Main Container */
-  .container {
-    max-width: 1540px;
-    margin: 16px auto;
-    padding: 0 14px;
-  }
-
-  /* File Bar */
-  .filebar {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 12px 16px;
-    margin-bottom: 14px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    box-shadow: var(--shadow);
-  }
-  .filebar label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
-  .filename-wrap {
-    flex: 1;
-    min-width: 240px;
-    display: flex;
-    align-items: center;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 0 10px;
-  }
-  .filename-wrap input {
-    flex: 1;
-    border: none;
-    background: transparent;
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 600;
-    padding: 9px 4px;
-    outline: none;
-  }
-  .filename-wrap span { font-size: 13px; font-weight: 700; color: var(--muted); }
-
-  /* PDF-like Sheet Card */
-  .sheet-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-  }
-  .sheet-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    background: var(--surface-2);
-  }
-  .sheet-header .meta { font-size: 12px; color: var(--muted); }
-  .sheet-header strong { color: var(--text); }
-  .hint-bar {
-    font-size: 12px;
-    color: var(--muted);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .hint-bar kbd {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 1px 6px;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text);
-  }
-
-  /* Table Wrapper */
-  .table-scroll {
-    overflow-x: auto;
-    padding: 12px;
-  }
-  table.record-table {
-    width: 100%;
-    min-width: 1360px;
-    border-collapse: collapse;
-    table-layout: fixed;
-    background: #ffffff;
-    color: #000000;
-  }
-  [data-theme="dark"] table.record-table {
-    background: #162033;
-    color: #e2e8f0;
-  }
-  table.record-table th,
-  table.record-table td {
-    border: 1px solid #475569;
-    padding: 4px;
-    text-align: center;
-    vertical-align: middle;
-    font-size: 11px;
-  }
-  table.record-table thead th {
-    background: #e2e8f0;
-    color: #0f172a;
-    font-weight: 700;
-    line-height: 1.25;
-    padding: 5px 3px;
-  }
-  [data-theme="dark"] table.record-table thead th {
-    background: #1e293b;
-    color: #f1f5f9;
-    border-color: #475569;
-  }
-  table.record-table tr.row-inactive td {
-    opacity: 0.45;
-    background: rgba(148, 163, 184, 0.08);
-  }
-  table.record-table tr.row-inactive:hover td {
-    opacity: 0.85;
-  }
-
-  /* Row Controls Cell */
-  .row-ctrl {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-  }
-  .row-badge {
-    font-size: 11px;
-    font-weight: 800;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: #fff;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  tr.row-inactive .row-badge { background: #94a3b8; }
-  .mini-btn {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: 10px;
-    font-weight: 700;
-    padding: 2px 4px;
-    border-radius: 6px;
-    cursor: pointer;
-    width: 100%;
-  }
-  .mini-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .mini-btn.clr:hover { background: var(--danger); border-color: var(--danger); }
-
-  .mini-select {
-    width: 100%;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    font-size: 10px;
-    font-weight: 700;
-    padding: 2px 1px;
-    border-radius: 6px;
-    cursor: pointer;
-    outline: none;
-    text-align: center;
-  }
-  .mini-select:focus { border-color: var(--accent); }
-
-  /* Inputs inside table */
-  .cell-input, .cell-textarea {
-    width: 100%;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: rgba(0, 119, 212, 0.04);
-    color: var(--fill-color);
-    font-family: Helvetica, Arial, sans-serif;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
-    padding: 5px 3px;
-    outline: none;
-    transition: border-color 0.15s, background 0.15s;
-  }
-  .cell-input.align-left, .cell-textarea.align-left {
-    text-align: left;
-    padding-left: 6px;
-    padding-right: 4px;
-  }
-  [data-theme="dark"] .cell-input,
-  [data-theme="dark"] .cell-textarea {
-    background: rgba(56, 189, 248, 0.08);
-  }
-  .cell-input:focus, .cell-textarea:focus {
-    border-color: var(--accent);
-    background: rgba(0, 119, 212, 0.11);
-    box-shadow: 0 0 0 2px rgba(0, 119, 212, 0.18);
-  }
-  .cell-input::placeholder, .cell-textarea::placeholder {
-    color: #94a3b8;
-    font-weight: 400;
-    font-size: 10px;
-  }
-  .cell-textarea {
-    resize: none;
-    line-height: 1.25;
-    overflow: hidden;
-  }
-
-  /* Stacked Date/Time/Line cell */
-  .dtl-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .dtl-item {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    border-bottom: 1px dashed rgba(100, 116, 139, 0.35);
-    padding-bottom: 4px;
-  }
-  .dtl-item:last-child { border-bottom: none; padding-bottom: 0; }
-  .dtl-lbl {
-    font-size: 9px;
-    font-weight: 700;
-    text-align: left;
-    color: var(--muted);
-    margin-bottom: 1px;
-  }
-
-  /* Time + AM/PM row */
-  .time-row {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-  }
-  .time-row .cell-input {
-    flex: 1;
-    min-width: 0;
-    padding: 4px 2px;
-    font-size: 11.5px;
-  }
-  .ampm-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ampm-pill {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--muted);
-    font-size: 9px;
-    font-weight: 800;
-    line-height: 1;
-    padding: 3px 4px;
-    border-radius: 5px;
-    cursor: pointer;
-    text-transform: lowercase;
-    transition: all 0.12s;
-  }
-  .ampm-pill.active {
-    background: var(--fill-color);
-    border-color: var(--fill-color);
-    color: #fff;
-  }
-
-  /* Bubble Line Selector (Line 1 / Line 2) */
-  .line-bubbles {
-    display: flex;
-    gap: 4px;
-    outline: none;
-    padding: 2px;
-    border-radius: 8px;
-    border: 1px solid transparent;
-  }
-  .line-bubbles:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(0, 119, 212, 0.2);
-  }
-  .line-pill {
-    flex: 1;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 700;
-    padding: 4px 2px;
-    border-radius: 7px;
-    cursor: pointer;
-    transition: all 0.12s;
-  }
-  .line-pill.active {
-    background: var(--fill-color);
-    border-color: var(--fill-color);
-    color: #fff;
-  }
-
-  /* Two-cell W/O stack */
-  .wo-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .wo-divider {
-    height: 1px;
-    background: rgba(148, 163, 184, 0.3);
-    margin: 0 6px;
-  }
-
-  /* Signature Placeholder */
-  .sig-blank {
-    font-size: 10px;
-    color: #94a3b8;
-    font-style: italic;
-    user-select: none;
-  }
-
-  /* Quick Remarks chip (shown subtly if cleared) */
-  .quick-chip {
-    margin-top: 3px;
-    border: 1px dashed var(--accent);
-    background: transparent;
-    color: var(--accent);
-    font-size: 9.5px;
-    font-weight: 700;
-    padding: 2px 5px;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .quick-chip:hover { background: var(--accent); color: #fff; }
-
-  /* Modal (Settings) */
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(3px);
-    z-index: 100;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
-  .modal-backdrop.open { display: flex; }
-  .modal {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    width: 100%;
-    max-width: 560px;
-    max-height: 90vh;
-    overflow-y: auto;
-    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
-  }
-  .modal-head {
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .modal-head h2 { margin: 0; font-size: 16px; }
-  .modal-body {
-    padding: 18px 20px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  .field-grp { display: flex; flex-direction: column; gap: 4px; }
-  .field-grp.full { grid-column: 1 / -1; }
-  .field-grp label { font-size: 12px; font-weight: 700; color: var(--muted); }
-  .field-grp small { font-size: 11px; color: var(--muted); }
-  .field-grp input, .field-grp textarea {
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    border-radius: 9px;
-    padding: 8px 10px;
-    font-size: 13px;
-    font-family: inherit;
-    outline: none;
-  }
-  .field-grp input:focus, .field-grp textarea:focus { border-color: var(--accent); }
-  .color-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .swatch-btn {
-    border: 2px solid transparent;
-    border-radius: 8px;
-    padding: 6px 10px;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .swatch-btn.selected { border-color: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
-  .modal-foot {
-    padding: 14px 20px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  /* Toast */
-  .toast {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    z-index: 200;
-    padding: 12px 16px;
-    border-radius: 12px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #fff;
-    background: #0f172a;
-    box-shadow: 0 10px 28px rgba(0,0,0,0.25);
-    display: none;
-    max-width: 380px;
-  }
-  .toast.show { display: block; animation: fadeIn 0.2s ease; }
-  .toast.error { background: #dc2626; }
-  .toast.success { background: #059669; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-</style>
 </head>
 <body>
 
 <header class="topbar">
   <div class="brand">
-    <img src="./icon.svg" alt="Icon" />
+    <img src="./assets/icon.svg" alt="Icon" />
     <div>
-      <h1>Flush Out Record — Native Edge PDF</h1>
-      <small>ANBROS INDUSTRIES(S) PTE LTD &bull; ANBP/PROD/F008 (Issue 04)</small>
+      <h1 id="brandTitle">ANBROS Record Builder</h1>
+      <small id="brandSub">ANBROS INDUSTRIES(S) PTE LTD &bull; Flush Out (PFO) &amp; Change Over (PCO)</small>
     </div>
   </div>
 
-  <div class="actions">
-    <span id="tplStatus" class="status-pill warn" title="Click to load FLUSH OUT RECORD.pdf manually">⏳ Loading template…</span>
+  <!-- Homepage Actions -->
+  <div class="actions" id="homeActions">
+    <select class="theme-select" title="Switch Theme" aria-label="Switch Theme">
+      <option value="light">☀️ Clean Light</option>
+      <option value="dark">🌙 Midnight Dark</option>
+      <option value="ocean">🌊 Ocean Blue</option>
+      <option value="emerald">🌿 Emerald Lab</option>
+      <option value="sand">🌅 Warm Sand</option>
+    </select>
+    <button class="btn" id="btnHomeSettings">⚙️ Settings</button>
+  </div>
+
+  <!-- Editor Actions -->
+  <div class="actions hidden" id="editorActions">
+    <button class="btn" id="btnHome" title="Back to PFO / PCO Homepage">🏠 Home</button>
+    <span id="tplStatus" class="status-pill warn" title="Click to load PDF template manually">⏳ Loading template…</span>
     <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
     <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
 
-    <button class="btn" id="btnImportPdf" title="Reload a previously saved Edge PDF">📂 Import PDF</button>
+    <button class="btn" id="btnImportPdf" title="Reload a previously saved PDF">📂 Import PDF</button>
     <button class="btn" id="btnSettings">⚙️ Settings</button>
-    <button class="btn" id="btnTheme" title="Toggle Dark/Light Theme">🌓</button>
+    <select class="theme-select" title="Switch Theme" aria-label="Switch Theme">
+      <option value="light">☀️ Light</option>
+      <option value="dark">🌙 Dark</option>
+      <option value="ocean">🌊 Ocean</option>
+      <option value="emerald">🌿 Emerald</option>
+      <option value="sand">🌅 Sand</option>
+    </select>
     <button class="btn btn-danger" id="btnReset">🗑️ Reset</button>
-    <button class="btn btn-primary" id="btnDownload">⬇️ Download Edge PDF</button>
+    <button class="btn btn-primary" id="btnDownload">⬇️ Download PDF</button>
   </div>
 </header>
 
-<main class="container">
+<!-- ==================== HOMEPAGE VIEW ==================== -->
+<section class="home-wrap" id="homeView">
+  <div class="home-hero">
+    <span class="eyebrow">ANBROS INDUSTRIES(S) PTE LTD</span>
+    <h2>Select Production Record</h2>
+    <p>Fill, auto-name, and download editable PDFs. Your work saves automatically on this device.</p>
+  </div>
+
+  <div class="home-grid">
+    <button type="button" class="form-card" id="cardPfo">
+      <div class="form-card-top">
+        <span class="form-tag">PFO</span>
+        <span class="doc-code">ANBP/PROD/F008</span>
+      </div>
+      <h3>Flush Out Record</h3>
+      <p>Weekly &amp; post-downtime line flushing record with auto-composition, PFO lot auto-naming, and micro test remarks.</p>
+      <div id="pfoDraftBadge" class="draft-badge empty">✨ Fresh blank form ready</div>
+      <div class="form-card-footer">
+        <span>Open Flush Out Record</span>
+        <span>&rarr;</span>
+      </div>
+    </button>
+
+    <button type="button" class="form-card" id="cardPco">
+      <div class="form-card-top">
+        <span class="form-tag pco">PCO</span>
+        <span class="doc-code">ANBP/PROD/F025</span>
+      </div>
+      <h3>Change Over Record</h3>
+      <p>Product category changeover record with auto-composition, PCO lot auto-naming, and next flush out remarks.</p>
+      <div id="pcoDraftBadge" class="draft-badge empty">✨ Fresh blank form ready</div>
+      <div class="form-card-footer">
+        <span>Open Change Over Record</span>
+        <span>&rarr;</span>
+      </div>
+    </button>
+  </div>
+</section>
+
+<!-- ==================== EDITOR VIEW ==================== -->
+<main class="container hidden" id="editorView">
   <!-- File Naming Bar -->
   <section class="filebar">
     <label for="fileNameInput">PDF Filename</label>
     <div class="filename-wrap">
-      <input type="text" id="fileNameInput" placeholder="Enter PFO number in table to auto-name…" />
+      <input type="text" id="fileNameInput" placeholder="Enter lot number in table to auto-name…" />
       <span>.pdf</span>
     </div>
-    <button class="btn btn-sm" id="btnAutoName">✨ Auto-Name from PFO</button>
+    <button class="btn btn-sm" id="btnAutoName">✨ Auto-Name</button>
   </section>
 
   <!-- Main Table Card -->
   <section class="sheet-card">
     <div class="sheet-header">
       <div class="meta">
-        <strong>Format:</strong> Native Edge Text (Click-to-Edit) &bull;
+        <strong>Auto-Save:</strong> Local storage enabled (safe on refresh) &bull;
         <strong>Empty Rows:</strong> 100% Blank &bull;
         <strong>Signatures:</strong> Manual
       </div>
       <div class="hint-bar">
         <span><kbd>Enter</kbd> Next cell</span>
         <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Smart navigate</span>
-        <span>Time: <kbd>a</kbd>/<kbd>p</kbd> or 24h (e.g. <code>13.00</code>)</span>
+        <span>Time: <kbd>a</kbd>/<kbd>p</kbd> or 24h (<code>13:00</code>)</span>
         <span>Line: <kbd>1</kbd> or <kbd>2</kbd> &rarr; Prev W/O</span>
       </div>
     </div>
@@ -609,7 +125,7 @@
       <table class="record-table">
         <colgroup>
           <col style="width: 58px;" />   <!-- Row Ctrl -->
-          <col style="width: 132px;" />  <!-- Date/Time/Line -->
+          <col style="width: 136px;" />  <!-- Date/Time/Line -->
           <col style="width: 108px;" />  <!-- Prev W/O -->
           <col style="width: 108px;" />  <!-- Next W/O -->
           <col style="width: 82px;" />   <!-- Powder Name -->
@@ -622,16 +138,16 @@
           <col style="width: 52px;" />   <!-- After Unit Wt -->
           <col style="width: 52px;" />   <!-- After Qty -->
           <col style="width: 74px;" />   <!-- Signatures (Blank) -->
-          <col style="width: 96px;" />   <!-- PFO Lot No -->
-          <col style="width: 155px;" />  <!-- Remarks -->
+          <col style="width: 96px;" />   <!-- Lot No (PFO/PCO) -->
+          <col style="width: 160px;" />  <!-- Remarks -->
         </colgroup>
         <thead>
           <tr>
             <th rowspan="3">#</th>
-            <th rowspan="3">Flush Out Date,<br>Time,<br>Line no.</th>
-            <th colspan="2">To Flush Out</th>
-            <th colspan="6">Powder Used For Flush Out</th>
-            <th colspan="6">After Flush Out</th>
+            <th rowspan="3" id="thCol1">Flush Out Date,<br>Time,<br>Line no.</th>
+            <th colspan="2" id="thGroup1">To Flush Out</th>
+            <th colspan="6" id="thGroup2">Powder Used For Flush Out</th>
+            <th colspan="6" id="thGroup3">After Flush Out</th>
           </tr>
           <tr>
             <th rowspan="2">Previous<br>W/O</th>
@@ -643,8 +159,8 @@
             <th rowspan="2">Powder<br>Composition</th>
             <th rowspan="2">Unit<br>Wt<br>(kg)</th>
             <th rowspan="2">Qty<br>(bag)</th>
-            <th rowspan="2">Signature<br><small>(Manual)</small></th>
-            <th rowspan="2">Lot No.<br>(PFO-xxxx)</th>
+            <th rowspan="2" id="thSigCol">Signature<br><small>(Manual)</small></th>
+            <th rowspan="2" id="thLotCol">Lot No.<br>(PFO-xxxx)</th>
             <th rowspan="2">Remarks</th>
           </tr>
           <tr>
@@ -659,34 +175,95 @@
   </section>
 </main>
 
-<!-- Settings Modal -->
+<!-- ==================== RESUME / NEW MODAL ==================== -->
+<div class="modal-backdrop" id="resumeModal">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h2 id="resumeModalTitle">Saved Draft Found</h2>
+      <button class="btn btn-sm" id="btnCloseResume">✕</button>
+    </div>
+    <div class="modal-body single">
+      <div class="resume-summary" id="resumeSummary"></div>
+      <div class="resume-actions">
+        <button class="btn btn-primary" id="btnResumeContinue">▶️ Continue Previous</button>
+        <button class="btn btn-danger" id="btnResumeNew">✨ Reset to New</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SETTINGS MODAL ==================== -->
 <div class="modal-backdrop" id="settingsModal">
   <div class="modal">
     <div class="modal-head">
       <h2>⚙️ Default Settings (Saved Locally)</h2>
       <button class="btn btn-sm" id="btnCloseSettings">✕</button>
     </div>
-    <div class="modal-body">
+
+    <div class="modal-tabs">
+      <button type="button" class="tab-btn active" data-tab="pfo">PFO Defaults</button>
+      <button type="button" class="tab-btn" data-tab="pco">PCO Defaults</button>
+      <button type="button" class="tab-btn" data-tab="shared">PDF &amp; Shared</button>
+    </div>
+
+    <!-- PFO Tab -->
+    <div class="modal-body" id="tabPfo">
       <div class="field-grp">
         <label>W/O Prefix</label>
-        <input type="text" id="setWoPrefix" />
+        <input type="text" id="pfoWoPrefix" />
       </div>
       <div class="field-grp">
         <label>PFO Prefix</label>
-        <input type="text" id="setPfoPrefix" />
+        <input type="text" id="pfoLotPrefix" />
       </div>
       <div class="field-grp">
         <label>Default Powder Name</label>
-        <input type="text" id="setPowderName" />
+        <input type="text" id="pfoPowderName" />
       </div>
       <div class="field-grp">
         <label>Default Powder Lot No.</label>
-        <input type="text" id="setLotNo" />
+        <input type="text" id="pfoLotNo" />
       </div>
       <div class="field-grp">
         <label>Default Unit Wt (kg)</label>
-        <input type="text" id="setUnitWt" />
+        <input type="text" id="pfoUnitWt" />
       </div>
+      <div class="field-grp full">
+        <label>PFO Default Remarks (Auto-Filled)</label>
+        <textarea id="pfoRemarks" rows="2"></textarea>
+      </div>
+    </div>
+
+    <!-- PCO Tab -->
+    <div class="modal-body hidden" id="tabPco">
+      <div class="field-grp">
+        <label>W/O Prefix</label>
+        <input type="text" id="pcoWoPrefix" />
+      </div>
+      <div class="field-grp">
+        <label>PCO Prefix</label>
+        <input type="text" id="pcoLotPrefix" />
+      </div>
+      <div class="field-grp">
+        <label>Default Powder Name</label>
+        <input type="text" id="pcoPowderName" />
+      </div>
+      <div class="field-grp">
+        <label>Default Powder Lot No.</label>
+        <input type="text" id="pcoLotNo" />
+      </div>
+      <div class="field-grp">
+        <label>Default Unit Wt (kg)</label>
+        <input type="text" id="pcoUnitWt" />
+      </div>
+      <div class="field-grp full">
+        <label>PCO Default Remarks (Auto-Filled)</label>
+        <textarea id="pcoRemarks" rows="2"></textarea>
+      </div>
+    </div>
+
+    <!-- Shared Tab -->
+    <div class="modal-body hidden" id="tabShared">
       <div class="field-grp">
         <label>PDF Text Font Size (pt)</label>
         <input type="number" id="setFontSize" min="7" max="12" step="0.5" />
@@ -694,11 +271,7 @@
       <div class="field-grp full">
         <label>Omit Prefixes in Powder Composition (comma-separated)</label>
         <input type="text" id="setIgnorePrefixes" placeholder="e.g. GL" />
-        <small>Stays visible in Previous/Next W/O (e.g. <code>GL-WPC</code>, <code>GL SMP</code>), omitted from Powder Composition (<code>WPC</code>, <code>SMP</code>).</small>
-      </div>
-      <div class="field-grp full">
-        <label>Default Remarks (Auto-Filled on Active Rows)</label>
-        <textarea id="setRemarks" rows="2"></textarea>
+        <small>Stays visible in Previous/Next W/O (e.g. <code>GL-WPC</code>, <code>GL SMP</code>), omitted from Powder Composition.</small>
       </div>
       <div class="field-grp full">
         <label>PDF Text Color (Blue)</label>
@@ -710,8 +283,9 @@
         </div>
       </div>
     </div>
+
     <div class="modal-foot">
-      <button class="btn btn-sm" id="btnCopyConfig" title="Copy settings JSON to paste into index.html for GitHub">📋 Copy GitHub Config</button>
+      <button class="btn btn-sm" id="btnCopyConfig" title="Copy settings JSON to paste into js/config.js on GitHub">📋 Copy GitHub Config</button>
       <div style="display:flex;gap:8px;">
         <button class="btn" id="btnResetDefaults">Restore Factory</button>
         <button class="btn btn-primary" id="btnSaveSettings">Save Settings</button>
@@ -722,1329 +296,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script>
-// ============================================================
-// EDITABLE GITHUB DEFAULTS — You can edit these directly in GitHub!
-// ============================================================
-const DEFAULT_SETTINGS = {
-  woPrefix: "PRD26-0",
-  pfoPrefix: "PFO-",
-  powderName: "SWP",
-  lotNo: "A8453H",
-  unitWt: "25",
-  ignorePrefixes: "GL",
-  remarks: "Others, Keep in 5P. Reserved for micro test.",
-  textColor: "#0077D4",
-  fontSize: 10
-};
-
-const STORAGE_SETTINGS_KEY = "anbros_flushout_settings_v4";
-const STORAGE_DATA_KEY = "anbros_flushout_data_v4";
-const STORAGE_THEME_KEY = "anbros_flushout_theme_v4";
-const TEMPLATE_FILENAME = "./FLUSH OUT RECORD.pdf";
-
-// Exact coordinates extracted from FLUSH OUT RECORD.pdf (A4 Landscape: 841.92 x 595.32)
-const PDF_PAGE_HEIGHT = 595.32;
-const ROW_BOUNDS = [
-  { top: 166.4, bottom: 247.6, dateTop: 175.8, dateBot: 192.6, timeTop: 203.0, timeBot: 219.8, lineTop: 230.2, lineBot: 247.0 },
-  { top: 247.6, bottom: 329.4, dateTop: 257.4, dateBot: 274.3, timeTop: 284.6, timeBot: 301.6, lineTop: 311.9, lineBot: 328.8 },
-  { top: 329.4, bottom: 411.1, dateTop: 339.1, dateBot: 356.1, timeTop: 366.4, timeBot: 383.3, lineTop: 393.6, lineBot: 410.5 },
-  { top: 411.1, bottom: 492.8, dateTop: 420.8, dateBot: 437.8, timeTop: 448.1, timeBot: 465.0, lineTop: 475.4, lineBot: 492.2 },
-  { top: 492.8, bottom: 575.0, dateTop: 502.6, dateBot: 519.5, timeTop: 529.8, timeBot: 546.8, lineTop: 557.1, lineBot: 574.2 }
-];
-
-const COL_X = {
-  dtl:       [45.6, 120.2],
-  prevWo:    [121.6, 182.9],
-  nextWo:    [184.3, 245.4],
-  powder:    [246.8, 290.4],
-  lotNo:     [291.8, 355.0],
-  unitWt1:   [356.4, 380.7],
-  qty25kg:   [382.1, 415.0],
-  qtyBag:    [416.4, 439.1],
-  qtyBin:    [440.5, 463.4],
-  comp:      [464.8, 509.8],
-  unitWt2:   [511.2, 535.5],
-  qtyAfter:  [536.9, 561.2],
-  // Signatures intentionally skipped: 561.9 -> 696.5
-  pfoLot:    [697.2, 744.3],
-  remarks:   [745.7, 796.6]
-};
-
-// 2D Grid Definition for Smart Arrow Navigation
-const COL_GROUPS = [
-  ["date", "time", "line"],      // Col 0
-  ["prevWoNo", "prevProd"],      // Col 1
-  ["nextWoNo", "nextProd"],      // Col 2
-  ["powderName"],                // Col 3
-  ["lotNo"],                     // Col 4
-  ["unitWt1"],                   // Col 5
-  ["qty25kg"],                   // Col 6
-  ["qtyBag"],                    // Col 7
-  ["qtyBin"],                    // Col 8
-  ["comp"],                      // Col 9
-  ["unitWt2"],                   // Col 10
-  ["qtyAfter"],                  // Col 11
-  ["pfoLot"],                    // Col 12
-  ["remarks"]                    // Col 13
-];
-
-const FIELD_ORDER = COL_GROUPS.flat();
-
-let settings = loadSettings();
-let rowsData = loadRowsData();
-let templateBytes = null;
-let manualFilenameEdited = false;
-
-function getTodayStr() {
-  const d = new Date();
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
-}
-
-function createEmptyRow(active = false) {
-  if (!active) {
-    return {
-      active: false,
-      date: "", time: "", line: "",
-      prevWoNo: "", prevProd: "",
-      nextWoNo: "", nextProd: "",
-      powderName: "", lotNo: "",
-      unitWt1: "", qty25kg: "", qtyBag: "", qtyBin: "",
-      comp: "", compManual: false,
-      unitWt2: "", qtyAfter: "",
-      pfoLot: "", remarks: ""
-    };
-  }
-  return {
-    active: true,
-    date: getTodayStr(),
-    time: "",
-    line: "",
-    prevWoNo: settings.woPrefix,
-    prevProd: "",
-    nextWoNo: settings.woPrefix,
-    nextProd: "",
-    powderName: settings.powderName,
-    lotNo: settings.lotNo,
-    unitWt1: settings.unitWt,
-    qty25kg: "",
-    qtyBag: "",
-    qtyBin: "",
-    comp: "",
-    compManual: false,
-    unitWt2: settings.unitWt,
-    qtyAfter: "",
-    pfoLot: settings.pfoPrefix,
-    remarks: settings.remarks || ""
-  };
-}
-
-function loadSettings() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || "null");
-    return saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
-  }
-}
-
-function saveSettings() {
-  localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
-  applyFillColor();
-}
-
-function loadRowsData() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_DATA_KEY) || "null");
-    if (Array.isArray(saved) && saved.length === 5) return saved;
-  } catch {}
-  return [createEmptyRow(true), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
-}
-
-function saveRowsData() {
-  localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(rowsData));
-}
-
-function applyFillColor() {
-  document.documentElement.style.setProperty("--fill-color", settings.textColor || "#0077D4");
-}
-
-function showToast(msg, type = "") {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.className = "toast show " + type;
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => { el.className = "toast"; }, 3400);
-}
-
-// ============================================================
-// TIME AM/PM & 24-HOUR AUTO-CONVERTER
-// ============================================================
-function detectAmPm(str) {
-  const m = String(str || "").trim().match(/(am|pm)$/i);
-  return m ? m[1].toLowerCase() : "";
-}
-
-function normalizeTime24To12(raw) {
-  let s = String(raw || "").trim();
-  if (!s) return "";
-
-  const ampmMatch = s.match(/^(.*?)\s*(am|pm)$/i);
-  if (ampmMatch) {
-    let base = ampmMatch[1].trim().replace(":", ".");
-    const suf = ampmMatch[2].toLowerCase();
-    const hm = base.match(/^(\d{1,2})\.(\d{2})$/);
-    if (hm) {
-      let h = parseInt(hm[1], 10);
-      if (h > 12 && h <= 23) h = h - 12;
-      if (h === 0) h = 12;
-      return `${h}.${hm[2]}${suf}`;
-    }
-    return `${base}${suf}`;
-  }
-
-  const m24 = s.match(/^(\d{1,2})[.:](\d{2})$/);
-  if (m24) {
-    const h = parseInt(m24[1], 10);
-    const min = m24[2];
-    if (h >= 13 && h <= 23) return `${h - 12}.${min}pm`;
-    if (h === 0) return `12.${min}am`;
-    if (h === 12) return `12.${min}pm`;
-    if (m24[1].length === 2 && m24[1].startsWith("0") && h >= 1 && h <= 9) {
-      return `${h}.${min}am`;
-    }
-    return `${h}.${min}`;
-  }
-
-  const m4 = s.match(/^(\d{2})(\d{2})$/);
-  if (m4) {
-    const h = parseInt(m4[1], 10);
-    const min = m4[2];
-    if (h >= 0 && h <= 23 && parseInt(min, 10) <= 59) {
-      if (h === 0) return `12.${min}am`;
-      if (h < 12) return `${h}.${min}am`;
-      if (h === 12) return `12.${min}pm`;
-      return `${h - 12}.${min}pm`;
-    }
-  }
-
-  return s;
-}
-
-function applyAmPmToTime(raw, suffix) {
-  let s = String(raw || "").trim();
-  if (!s) return "";
-  s = s.replace(/\s*(am|pm)$/i, "").trim().replace(":", ".");
-  const hm = s.match(/^(\d{1,2})\.(\d{2})$/);
-  if (hm) {
-    let h = parseInt(hm[1], 10);
-    if (h > 12 && h <= 23) h = h - 12;
-    if (h === 0) h = 12;
-    s = `${h}.${hm[2]}`;
-  } else if (/^\d{1,2}$/.test(s)) {
-    let h = parseInt(s, 10);
-    if (h > 12 && h <= 23) h = h - 12;
-    if (h === 0) h = 12;
-    s = `${h}.00`;
-  }
-  return `${s}${suffix.toLowerCase()}`;
-}
-
-// ============================================================
-// POWDER COMPOSITION (Omits GL / configured prefixes cleanly)
-// ============================================================
-function stripIgnoredPrefixes(token) {
-  let out = String(token || "").trim();
-  if (!out) return "";
-  const list = String(settings.ignorePrefixes || "")
-    .split(",")
-    .map(p => p.trim())
-    .filter(Boolean);
-
-  for (const pref of list) {
-    const escPref = pref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const re = new RegExp(`^${escPref}[\\s\\-_]*`, "i");
-    if (re.test(out)) {
-      const stripped = out.replace(re, "").trim();
-      if (stripped.length > 0) {
-        out = stripped;
-      }
-    }
-  }
-  return out;
-}
-
-function computeComposition(powderName, prevProd) {
-  const parts = [];
-  const addTokens = (str, stripPrefixes = false) => {
-    if (!str) return;
-    str.split("+").map(s => s.trim()).filter(Boolean).forEach(rawTok => {
-      const tok = stripPrefixes ? stripIgnoredPrefixes(rawTok) : rawTok;
-      if (!tok) return;
-      if (!parts.some(p => p.toLowerCase() === tok.toLowerCase())) {
-        parts.push(tok);
-      }
-    });
-  };
-  addTokens(powderName, false);
-  addTokens(prevProd, true);
-  if (parts.length === 0) return "";
-  return parts.join(" + ");
-}
-
-function stackPlusVertically(str) {
-  const clean = (str || "").trim();
-  if (!clean) return "";
-  if (!clean.includes("+")) return clean;
-  const parts = clean.split("+").map(s => s.trim()).filter(Boolean);
-  return parts.join("\n+\n");
-}
-
-// ============================================================
-// PFO NAMING & FLEXIBLE COPY FROM ANY ROW
-// ============================================================
-function extractPfoNumbers() {
-  const nums = [];
-  rowsData.forEach(r => {
-    if (!r.active) return;
-    const raw = (r.pfoLot || "").trim();
-    if (!raw) return;
-    const stripped = raw.replace(/^PFO[-\s]*/i, "").trim();
-    if (stripped.length > 0) nums.push(stripped);
-  });
-  return nums;
-}
-
-function generateAutoFileName() {
-  const nums = extractPfoNumbers();
-  if (nums.length === 0) return "";
-  if (nums.length === 1) return `FLUSH OUT RECORD - PFO-${nums[0]}`;
-  if (nums.length === 2) return `FLUSH OUT RECORD - PFO-${nums[0]} & ${nums[1]}`;
-  const first = nums[0];
-  const middle = nums.slice(1, -1).join(" , ");
-  const last = nums[nums.length - 1];
-  return `FLUSH OUT RECORD - PFO-${first} , ${middle} & ${last}`;
-}
-
-function updateAutoFileName(force = false) {
-  const input = document.getElementById("fileNameInput");
-  if (!manualFilenameEdited || force) {
-    const auto = generateAutoFileName();
-    if (auto || force) input.value = auto;
-  }
-}
-
-function clearRow(idx) {
-  rowsData[idx] = createEmptyRow(idx === 0);
-  saveRowsData();
-  renderTable();
-  updateAutoFileName();
-}
-
-function getNextAutoPfo(fallbackPfo) {
-  let maxVal = -1;
-  let bestPrefix = settings.pfoPrefix || "PFO-";
-  let bestLen = 4;
-
-  rowsData.forEach(r => {
-    if (!r.active) return;
-    const m = (r.pfoLot || "").trim().match(/^(.*?)(\d+)$/);
-    if (m) {
-      const v = parseInt(m[2], 10);
-      if (v > maxVal) {
-        maxVal = v;
-        bestPrefix = m[1];
-        bestLen = m[2].length;
-      }
-    }
-  });
-
-  if (maxVal >= 0) {
-    return bestPrefix + String(maxVal + 1).padStart(bestLen, "0");
-  }
-  return fallbackPfo || settings.pfoPrefix;
-}
-
-function copyFromRow(srcIdx, destIdx) {
-  if (srcIdx === destIdx || srcIdx < 0 || srcIdx > 4) return;
-  const src = rowsData[srcIdx];
-  if (!src.active) {
-    showToast(`Row ${srcIdx + 1} is empty.`, "error");
-    return;
-  }
-  const clone = { ...src, active: true };
-  clone.pfoLot = getNextAutoPfo(src.pfoLot);
-  rowsData[destIdx] = clone;
-  saveRowsData();
-  renderTable();
-  updateAutoFileName();
-  showToast(`Copied Row ${srcIdx + 1} → Row ${destIdx + 1}`, "success");
-}
-
-// ============================================================
-// FOCUS & SMART ARROW NAVIGATION
-// ============================================================
-function focusField(rowIdx, fieldName, cursorMode = "default") {
-  const sel = `[data-row="${rowIdx}"][data-field="${fieldName}"]`;
-  const el = document.querySelector(sel);
-  if (!el) return;
-  el.focus();
-  if (el.tagName === "INPUT" && el.type === "text") {
-    if (cursorMode === "start") {
-      el.setSelectionRange(0, 0);
-    } else if (cursorMode === "end") {
-      const len = el.value.length;
-      el.setSelectionRange(len, len);
-    } else if (fieldName === "unitWt1" || fieldName === "unitWt2" || fieldName === "date") {
-      el.select();
-    } else {
-      const len = el.value.length;
-      el.setSelectionRange(len, len);
-    }
-  } else if (el.tagName === "TEXTAREA") {
-    if (cursorMode === "start") {
-      el.setSelectionRange(0, 0);
-    } else {
-      const len = el.value.length;
-      el.setSelectionRange(len, len);
-    }
-  }
-}
-
-function ensureRowActiveAndFocus(rowIdx, fieldName, cursorMode = "default") {
-  if (rowIdx < 0 || rowIdx > 4) return;
-  if (!rowsData[rowIdx].active) {
-    rowsData[rowIdx] = createEmptyRow(true);
-    saveRowsData();
-    renderTable();
-  }
-  requestAnimationFrame(() => focusField(rowIdx, fieldName, cursorMode));
-}
-
-function moveNextField(rowIdx, currentField) {
-  const pos = FIELD_ORDER.indexOf(currentField);
-  if (pos >= 0 && pos < FIELD_ORDER.length - 1) {
-    focusField(rowIdx, FIELD_ORDER[pos + 1]);
-  } else if (rowIdx < 4) {
-    ensureRowActiveAndFocus(rowIdx + 1, "date");
-  }
-}
-
-function findGridPos(fieldName) {
-  for (let c = 0; c < COL_GROUPS.length; c++) {
-    const s = COL_GROUPS[c].indexOf(fieldName);
-    if (s >= 0) return { col: c, sub: s };
-  }
-  return null;
-}
-
-function handleSmartArrows(e, rowIdx, fieldName, el) {
-  const key = e.key;
-  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return false;
-
-  const pos = findGridPos(fieldName);
-  if (!pos) return false;
-
-  const isText = el.tagName === "INPUT" || el.tagName === "TEXTAREA";
-  const val = isText ? (el.value || "") : "";
-  const selStart = isText ? el.selectionStart : 0;
-  const selEnd = isText ? el.selectionEnd : 0;
-
-  if (key === "ArrowLeft") {
-    if (isText && !(selStart === 0 && selEnd === 0)) return false;
-    if (pos.col > 0) {
-      e.preventDefault();
-      const targetGroup = COL_GROUPS[pos.col - 1];
-      const targetSub = Math.min(pos.sub, targetGroup.length - 1);
-      focusField(rowIdx, targetGroup[targetSub], "end");
-      return true;
-    }
-  }
-
-  if (key === "ArrowRight") {
-    if (isText && !(selStart === val.length && selEnd === val.length)) return false;
-    if (pos.col < COL_GROUPS.length - 1) {
-      e.preventDefault();
-      const targetGroup = COL_GROUPS[pos.col + 1];
-      const targetSub = Math.min(pos.sub, targetGroup.length - 1);
-      focusField(rowIdx, targetGroup[targetSub], "start");
-      return true;
-    }
-  }
-
-  if (key === "ArrowUp") {
-    if (el.tagName === "TEXTAREA" && val.slice(0, selStart).includes("\n")) return false;
-    e.preventDefault();
-    const curGroup = COL_GROUPS[pos.col];
-    if (pos.sub > 0) {
-      focusField(rowIdx, curGroup[pos.sub - 1], "end");
-    } else if (rowIdx > 0) {
-      ensureRowActiveAndFocus(rowIdx - 1, curGroup[curGroup.length - 1], "end");
-    }
-    return true;
-  }
-
-  if (key === "ArrowDown") {
-    if (el.tagName === "TEXTAREA" && val.slice(selEnd).includes("\n")) return false;
-    e.preventDefault();
-    const curGroup = COL_GROUPS[pos.col];
-    if (pos.sub < curGroup.length - 1) {
-      focusField(rowIdx, curGroup[pos.sub + 1], "end");
-    } else if (rowIdx < 4) {
-      ensureRowActiveAndFocus(rowIdx + 1, curGroup[0], "end");
-    }
-    return true;
-  }
-
-  return false;
-}
-
-// ============================================================
-// RENDER TABLE
-// ============================================================
-function esc(v) {
-  return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-
-function renderTable() {
-  const tbody = document.getElementById("tableBody");
-  tbody.innerHTML = "";
-
-  rowsData.forEach((r, idx) => {
-    const tr = document.createElement("tr");
-    if (!r.active) tr.className = "row-inactive";
-
-    const curAmPm = detectAmPm(r.time);
-
-    let copyOpts = `<option value="">Copy…</option>`;
-    for (let s = 0; s < 5; s++) {
-      if (s === idx) continue;
-      const lbl = rowsData[s].active ? `From R${s + 1}` : `From R${s + 1} (empty)`;
-      copyOpts += `<option value="${s}">${lbl}</option>`;
-    }
-
-    const showQuickRem = !r.remarks.trim();
-
-    tr.innerHTML = `
-      <td>
-        <div class="row-ctrl">
-          <span class="row-badge">${idx + 1}</span>
-          <select class="mini-select" data-act="copyFrom" data-row="${idx}" title="Copy any row into Row ${idx + 1}">
-            ${copyOpts}
-          </select>
-          <button type="button" class="mini-btn clr" data-act="clear" data-row="${idx}" title="Clear Row ${idx + 1}">Clr</button>
-        </div>
-      </td>
-      <td>
-        <div class="dtl-stack">
-          <div class="dtl-item">
-            <span class="dtl-lbl">Date:</span>
-            <input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="DD/MM/YYYY" />
-          </div>
-          <div class="dtl-item">
-            <span class="dtl-lbl">Time:</span>
-            <div class="time-row">
-              <input type="text" class="cell-input" data-row="${idx}" data-field="time" value="${esc(r.time)}" placeholder="1.00pm / 13.00" />
-              <div class="ampm-group">
-                <button type="button" class="ampm-pill ${curAmPm === 'am' ? 'active' : ''}" data-row="${idx}" data-ampm="am" tabindex="-1">am</button>
-                <button type="button" class="ampm-pill ${curAmPm === 'pm' ? 'active' : ''}" data-row="${idx}" data-ampm="pm" tabindex="-1">pm</button>
-              </div>
-            </div>
-          </div>
-          <div class="dtl-item">
-            <span class="dtl-lbl">Line:</span>
-            <div class="line-bubbles" tabindex="0" data-row="${idx}" data-field="line">
-              <button type="button" class="line-pill ${r.line === 'Line 1' ? 'active' : ''}" data-row="${idx}" data-line="Line 1" tabindex="-1">L1</button>
-              <button type="button" class="line-pill ${r.line === 'Line 2' ? 'active' : ''}" data-row="${idx}" data-line="Line 2" tabindex="-1">L2</button>
-            </div>
-          </div>
-        </div>
-      </td>
-      <td>
-        <div class="wo-stack">
-          <input type="text" class="cell-input align-left" data-row="${idx}" data-field="prevWoNo" value="${esc(r.prevWoNo)}" placeholder="${esc(settings.woPrefix)}xxx" />
-          <div class="wo-divider"></div>
-          <input type="text" class="cell-input align-left" data-row="${idx}" data-field="prevProd" value="${esc(r.prevProd)}" placeholder="e.g. GL-WPC" />
-        </div>
-      </td>
-      <td>
-        <div class="wo-stack">
-          <input type="text" class="cell-input align-left" data-row="${idx}" data-field="nextWoNo" value="${esc(r.nextWoNo)}" placeholder="${esc(settings.woPrefix)}xxx" />
-          <div class="wo-divider"></div>
-          <input type="text" class="cell-input align-left" data-row="${idx}" data-field="nextProd" value="${esc(r.nextProd)}" placeholder="e.g. GL SMP" />
-        </div>
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="powderName" value="${esc(r.powderName)}" placeholder="${esc(settings.powderName)}" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${esc(settings.lotNo)}" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="unitWt1" value="${esc(r.unitWt1)}" placeholder="${esc(settings.unitWt)}" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="qty25kg" value="${esc(r.qty25kg)}" placeholder="NA" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="NA" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyBin" value="${esc(r.qtyBin)}" placeholder="NA" />
-      </td>
-      <td>
-        <textarea class="cell-textarea" rows="3" data-row="${idx}" data-field="comp" placeholder="Auto: Powder + Prev">${esc(r.comp)}</textarea>
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="unitWt2" value="${esc(r.unitWt2)}" placeholder="${esc(settings.unitWt)}" />
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyAfter" value="${esc(r.qtyAfter)}" placeholder="04" />
-      </td>
-      <td>
-        <div class="sig-blank">Manual<br>Sign Later</div>
-      </td>
-      <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="pfoLot" value="${esc(r.pfoLot)}" placeholder="${esc(settings.pfoPrefix)}xxxx" />
-      </td>
-      <td>
-        <textarea class="cell-textarea align-left" rows="4" data-row="${idx}" data-field="remarks" placeholder="Remarks…">${esc(r.remarks)}</textarea>
-        ${showQuickRem ? `<button type="button" class="quick-chip" data-act="quickRem" data-row="${idx}">↺ Default</button>` : ""}
-      </td>
-    `;
-
-    tbody.appendChild(tr);
-  });
-
-  bindTableEvents();
-}
-
-function bindTableEvents() {
-  document.querySelectorAll("[data-act='copyFrom']").forEach(sel => {
-    sel.onchange = () => {
-      const destIdx = parseInt(sel.dataset.row, 10);
-      const srcIdx = parseInt(sel.value, 10);
-      sel.value = "";
-      if (!isNaN(srcIdx)) copyFromRow(srcIdx, destIdx);
-    };
-  });
-
-  document.querySelectorAll("[data-act='clear']").forEach(b => {
-    b.onclick = () => clearRow(parseInt(b.dataset.row, 10));
-  });
-
-  document.querySelectorAll("[data-act='quickRem']").forEach(b => {
-    b.onclick = () => {
-      const idx = parseInt(b.dataset.row, 10);
-      if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
-      rowsData[idx].remarks = settings.remarks;
-      saveRowsData();
-      renderTable();
-    };
-  });
-
-  document.querySelectorAll(".ampm-pill").forEach(btn => {
-    btn.onclick = () => {
-      const idx = parseInt(btn.dataset.row, 10);
-      const suf = btn.dataset.ampm;
-      if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
-      if (!rowsData[idx].time.trim()) {
-        showToast("Enter time digits first (e.g. 10.15), then tap am/pm.", "error");
-        focusField(idx, "time");
-        return;
-      }
-      rowsData[idx].time = applyAmPmToTime(rowsData[idx].time, suf);
-      saveRowsData();
-      renderTable();
-      requestAnimationFrame(() => focusField(idx, "line"));
-    };
-  });
-
-  document.querySelectorAll(".line-pill").forEach(btn => {
-    btn.onclick = () => {
-      const idx = parseInt(btn.dataset.row, 10);
-      if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
-      rowsData[idx].line = btn.dataset.line;
-      saveRowsData();
-      renderTable();
-      requestAnimationFrame(() => focusField(idx, "prevWoNo", "end"));
-    };
-  });
-
-  document.querySelectorAll(".line-bubbles").forEach(box => {
-    box.addEventListener("keydown", (e) => {
-      const idx = parseInt(box.dataset.row, 10);
-      if (handleSmartArrows(e, idx, "line", box)) return;
-
-      if (e.key === "1") {
-        e.preventDefault();
-        if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
-        rowsData[idx].line = "Line 1";
-        saveRowsData();
-        renderTable();
-        requestAnimationFrame(() => focusField(idx, "prevWoNo", "end"));
-      } else if (e.key === "2") {
-        e.preventDefault();
-        if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
-        rowsData[idx].line = "Line 2";
-        saveRowsData();
-        renderTable();
-        requestAnimationFrame(() => focusField(idx, "prevWoNo", "end"));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        focusField(idx, "prevWoNo", "end");
-      }
-    });
-  });
-
-  document.querySelectorAll(".cell-input, .cell-textarea").forEach(el => {
-    el.addEventListener("focus", () => {
-      const idx = parseInt(el.dataset.row, 10);
-      const field = el.dataset.field;
-      if (!rowsData[idx].active) {
-        rowsData[idx] = createEmptyRow(true);
-        saveRowsData();
-        renderTable();
-        requestAnimationFrame(() => focusField(idx, field));
-      }
-    });
-
-    el.addEventListener("input", () => {
-      const idx = parseInt(el.dataset.row, 10);
-      const field = el.dataset.field;
-      rowsData[idx].active = true;
-      rowsData[idx][field] = el.value;
-
-      if (field === "time") {
-        const suf = detectAmPm(el.value);
-        const rowTr = el.closest("tr");
-        if (rowTr) {
-          rowTr.querySelectorAll(".ampm-pill").forEach(b => {
-            b.classList.toggle("active", b.dataset.ampm === suf);
-          });
-        }
-      }
-
-      if (field === "comp") {
-        rowsData[idx].compManual = el.value.trim().length > 0;
-      }
-      if (field === "prevProd" || field === "powderName") {
-        if (!rowsData[idx].compManual) {
-          const autoComp = computeComposition(rowsData[idx].powderName, rowsData[idx].prevProd);
-          rowsData[idx].comp = autoComp;
-          const compEl = document.querySelector(`[data-row="${idx}"][data-field="comp"]`);
-          if (compEl) compEl.value = autoComp;
-        }
-      }
-      if (field === "pfoLot") {
-        updateAutoFileName();
-      }
-      saveRowsData();
-    });
-
-    el.addEventListener("blur", () => {
-      const idx = parseInt(el.dataset.row, 10);
-      const field = el.dataset.field;
-      if (field === "time" && el.value.trim()) {
-        const converted = normalizeTime24To12(el.value);
-        if (converted !== el.value) {
-          el.value = converted;
-          rowsData[idx].time = converted;
-          saveRowsData();
-          const suf = detectAmPm(converted);
-          const rowTr = el.closest("tr");
-          if (rowTr) {
-            rowTr.querySelectorAll(".ampm-pill").forEach(b => {
-              b.classList.toggle("active", b.dataset.ampm === suf);
-            });
-          }
-        }
-      }
-    });
-
-    el.addEventListener("keydown", (e) => {
-      const idx = parseInt(el.dataset.row, 10);
-      const field = el.dataset.field;
-
-      if (handleSmartArrows(e, idx, field, el)) return;
-
-      if (field === "time" && (e.key === "a" || e.key === "A" || e.key === "p" || e.key === "P")) {
-        if (/\d/.test(el.value)) {
-          e.preventDefault();
-          const suf = (e.key.toLowerCase() === "a") ? "am" : "pm";
-          const formatted = applyAmPmToTime(el.value, suf);
-          el.value = formatted;
-          rowsData[idx].time = formatted;
-          saveRowsData();
-          renderTable();
-          requestAnimationFrame(() => focusField(idx, "line"));
-          return;
-        }
-      }
-
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        if (field === "time" && el.value.trim()) {
-          const converted = normalizeTime24To12(el.value);
-          el.value = converted;
-          rowsData[idx].time = converted;
-          saveRowsData();
-          const suf = detectAmPm(converted);
-          const rowTr = el.closest("tr");
-          if (rowTr) {
-            rowTr.querySelectorAll(".ampm-pill").forEach(b => {
-              b.classList.toggle("active", b.dataset.ampm === suf);
-            });
-          }
-        }
-        if (!el.value.trim()) {
-          if (field === "date") { el.value = getTodayStr(); rowsData[idx].date = el.value; }
-          if (field === "unitWt1") { el.value = settings.unitWt; rowsData[idx].unitWt1 = el.value; }
-          if (field === "unitWt2") { el.value = settings.unitWt; rowsData[idx].unitWt2 = el.value; }
-          if (field === "powderName") { el.value = settings.powderName; rowsData[idx].powderName = el.value; }
-          if (field === "lotNo") { el.value = settings.lotNo; rowsData[idx].lotNo = el.value; }
-          saveRowsData();
-        }
-        moveNextField(idx, field);
-      }
-    });
-  });
-}
-
-// ============================================================
-// TEMPLATE LOADING (Auto-fetch from GitHub folder + Manual fallback)
-// ============================================================
-async function autoLoadTemplate() {
-  const pill = document.getElementById("tplStatus");
-  try {
-    const res = await fetch(TEMPLATE_FILENAME);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const buf = await res.arrayBuffer();
-    templateBytes = new Uint8Array(buf);
-    pill.textContent = "✅ Template Ready";
-    pill.className = "status-pill";
-  } catch (err) {
-    pill.textContent = "⚠️ Select FLUSH OUT RECORD.pdf";
-    pill.className = "status-pill warn";
-  }
-}
-
-document.getElementById("tplStatus").onclick = () => document.getElementById("tplFileInput").click();
-document.getElementById("tplFileInput").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  templateBytes = new Uint8Array(await file.arrayBuffer());
-  const pill = document.getElementById("tplStatus");
-  pill.textContent = "✅ " + file.name;
-  pill.className = "status-pill";
-  showToast("Template PDF loaded!", "success");
-};
-
-// ============================================================
-// NATIVE EDGE FREETEXT ANNOTATION PDF GENERATOR
-// ============================================================
-function hexToRgb01(hex) {
-  const clean = (hex || "#0077D4").replace("#", "");
-  const n = parseInt(clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean, 16);
-  return {
-    r: ((n >> 16) & 255) / 255,
-    g: ((n >> 8) & 255) / 255,
-    b: (n & 255) / 255
-  };
-}
-
-function pdfEscape(str) {
-  return String(str)
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
-}
-
-function formatPdfDateNow() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, "0");
-  return `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}+08'00'`;
-}
-
-function makeUuid() {
-  if (crypto && crypto.randomUUID) return crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
-    const r = (Math.random() * 16) | 0;
-    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
-function wrapTextToLines(text, font, fontSize, maxWidth) {
-  const rawLines = String(text).split(/\r?\n/);
-  const out = [];
-  rawLines.forEach(raw => {
-    const words = raw.trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return;
-    let cur = words[0];
-    for (let i = 1; i < words.length; i++) {
-      const test = cur + " " + words[i];
-      if (font.widthOfTextAtSize(test, fontSize) <= maxWidth) {
-        cur = test;
-      } else {
-        out.push(cur);
-        cur = words[i];
-      }
-    }
-    out.push(cur);
-  });
-  return out;
-}
-
-async function generateEdgePDF() {
-  const pfoNums = extractPfoNumbers();
-  if (pfoNums.length === 0) {
-    showToast("Cannot download: Please enter at least one PFO number (e.g., PFO-2838) first.", "error");
-    return;
-  }
-
-  if (!templateBytes) {
-    showToast("Template PDF not loaded yet. Click the orange 'Select FLUSH OUT RECORD.pdf' button at top right.", "error");
-    document.getElementById("tplFileInput").click();
-    return;
-  }
-
-  try {
-    const { PDFDocument, StandardFonts, PDFName, PDFString, PDFNumber, PDFArray } = PDFLib;
-    const pdfDoc = await PDFDocument.load(templateBytes);
-    const page = pdfDoc.getPages()[0];
-    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-
-    const { r, g, b } = hexToRgb01(settings.textColor);
-    const rStr = r.toFixed(6);
-    const gStr = g.toFixed(6);
-    const bStr = b.toFixed(6);
-    const baseFontSize = Number(settings.fontSize) || 10;
-    const nowPdfDate = formatPdfDateNow();
-
-    let annots = page.node.lookup(PDFName.of("Annots"));
-    if (!annots || !(annots instanceof PDFArray)) {
-      annots = pdfDoc.context.obj([]);
-      page.node.set(PDFName.of("Annots"), annots);
-    }
-
-    function addEdgeFreeText(x0, top, x1, bottom, rawText, opts = {}) {
-      const textStr = String(rawText || "").trim();
-      if (!textStr) return;
-
-      const align = opts.align || "center";
-      const cellW = x1 - x0;
-      const cellH = bottom - top;
-      const padX = opts.padX !== undefined ? opts.padX : (align === "left" ? 3.5 : 2.0);
-      const maxTextW = Math.max(8, cellW - padX * 2);
-
-      let fontSize = opts.fontSize || baseFontSize;
-      let lines = opts.wrap
-        ? wrapTextToLines(textStr, font, fontSize, maxTextW)
-        : textStr.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-
-      if (lines.length === 0) return;
-
-      let maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
-      while (maxLineW > maxTextW && fontSize > 6.5) {
-        fontSize -= 0.4;
-        if (opts.wrap) lines = wrapTextToLines(textStr, font, fontSize, maxTextW);
-        maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
-      }
-
-      let leading = fontSize * 1.15;
-      while (lines.length * leading > cellH - 2 && fontSize > 6.5) {
-        fontSize -= 0.4;
-        leading = fontSize * 1.15;
-      }
-
-      maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
-      const boxW = Math.min(cellW - (align === "left" ? padX : 0), maxLineW + 4);
-      const boxH = Math.min(cellH, lines.length * leading + 2);
-
-      const cyTopDown = (top + bottom) / 2;
-      const cyPdf = PDF_PAGE_HEIGHT - cyTopDown;
-
-      let rx1, rx2;
-      if (align === "left") {
-        rx1 = x0 + padX;
-        rx2 = Math.min(x1 - 1, rx1 + boxW);
-      } else {
-        const cx = (x0 + x1) / 2;
-        rx1 = cx - boxW / 2;
-        rx2 = cx + boxW / 2;
-      }
-      const ry1 = cyPdf - boxH / 2;
-      const ry2 = cyPdf + boxH / 2;
-
-      const actualBoxW = Math.max(4, rx2 - rx1);
-
-      const streamLines = [
-        "q",
-        `${rStr} ${gStr} ${bStr} rg`,
-        `${rStr} ${gStr} ${bStr} RG`,
-        "BT",
-        `/Helv ${fontSize.toFixed(4)} Tf`
-      ];
-
-      const ascent = fontSize * 0.72;
-      const totalBlockH = (lines.length - 1) * leading + ascent;
-      const firstBaselineY = (boxH + totalBlockH) / 2 - ascent;
-
-      lines.forEach((line, i) => {
-        const lw = font.widthOfTextAtSize(line, fontSize);
-        const lx = align === "left" ? 0 : Math.max(0, (actualBoxW - lw) / 2);
-        const ly = firstBaselineY - i * leading;
-        streamLines.push(`1 0 0 1 ${lx.toFixed(3)} ${ly.toFixed(3)} Tm`);
-        streamLines.push(`(${pdfEscape(line)}) Tj`);
-      });
-
-      streamLines.push("ET", "Q");
-      const apStreamContent = streamLines.join("\n") + "\n";
-
-      const apStream = pdfDoc.context.flateStream(apStreamContent, {
-        Type: PDFName.of("XObject"),
-        Subtype: PDFName.of("Form"),
-        FormType: PDFNumber.of(1),
-        BBox: pdfDoc.context.obj([0, 0, Number(actualBoxW.toFixed(3)), Number(boxH.toFixed(3))]),
-        Matrix: pdfDoc.context.obj([1, 0, 0, 1, 0, 0]),
-        Resources: pdfDoc.context.obj({
-          Font: {
-            Helv: font.ref
-          }
-        })
-      });
-      const apStreamRef = pdfDoc.context.register(apStream);
-
-      const daStr = `${leading.toFixed(6)} TL /Helv ${fontSize.toFixed(6)} Tf ${rStr} ${gStr} ${bStr} rg ${rStr} ${gStr} ${bStr} RG `;
-      const contentsText = lines.join("\n");
-
-      const annotDict = pdfDoc.context.obj({
-        Type: PDFName.of("Annot"),
-        Subtype: PDFName.of("FreeText"),
-        IT: PDFName.of("FreeTextTypewriter"),
-        Rect: [Number(rx1.toFixed(3)), Number(ry1.toFixed(3)), Number(rx2.toFixed(3)), Number(ry2.toFixed(3))],
-        Contents: PDFString.of(contentsText),
-        DA: PDFString.of(daStr),
-        Q: PDFNumber.of(align === "left" ? 0 : 1),
-        C: [Number(rStr), Number(gStr), Number(bStr)],
-        CA: PDFNumber.of(1),
-        F: PDFNumber.of(4),
-        BS: {
-          Type: PDFName.of("Border"),
-          S: PDFName.of("S"),
-          W: PDFNumber.of(0)
-        },
-        NM: PDFString.of(makeUuid()),
-        CreationDate: PDFString.of(nowPdfDate),
-        M: PDFString.of(nowPdfDate),
-        Rotate: PDFNumber.of(0),
-        P: page.ref,
-        AP: {
-          N: apStreamRef
-        }
-      });
-
-      const annotRef = pdfDoc.context.register(annotDict);
-      annots.push(annotRef);
-    }
-
-    rowsData.forEach((row, idx) => {
-      if (!row.active) return;
-      const rb = ROW_BOUNDS[idx];
-
-      // Date / Time / Line (Center-aligned)
-      addEdgeFreeText(COL_X.dtl[0], rb.dateTop, COL_X.dtl[1], rb.dateBot, row.date, { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-      addEdgeFreeText(COL_X.dtl[0], rb.timeTop, COL_X.dtl[1], rb.timeBot, normalizeTime24To12(row.time), { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-      addEdgeFreeText(COL_X.dtl[0], rb.lineTop, COL_X.dtl[1], rb.lineBot, row.line, { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-
-      // Previous W/O & Next W/O (Left-aligned, vertically centered)
-      const prevCombined = [row.prevWoNo, row.prevProd].map(s => (s || "").trim()).filter(Boolean).join("\n");
-      addEdgeFreeText(COL_X.prevWo[0], rb.top, COL_X.prevWo[1], rb.bottom, prevCombined, { fontSize: Math.min(baseFontSize, 8.5), align: "left", padX: 3.5 });
-
-      const nextCombined = [row.nextWoNo, row.nextProd].map(s => (s || "").trim()).filter(Boolean).join("\n");
-      addEdgeFreeText(COL_X.nextWo[0], rb.top, COL_X.nextWo[1], rb.bottom, nextCombined, { fontSize: Math.min(baseFontSize, 8.5), align: "left", padX: 3.5 });
-
-      // Powder Name (Center-aligned, vertical stacking on '+')
-      const powderStacked = stackPlusVertically(row.powderName);
-      addEdgeFreeText(COL_X.powder[0], rb.top, COL_X.powder[1], rb.bottom, powderStacked, { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-
-      // Lot No. & Unit Wt (Center-aligned)
-      addEdgeFreeText(COL_X.lotNo[0], rb.top, COL_X.lotNo[1], rb.bottom, row.lotNo, { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-      addEdgeFreeText(COL_X.unitWt1[0], rb.top, COL_X.unitWt1[1], rb.bottom, row.unitWt1, { fontSize: Math.min(baseFontSize, 10), align: "center" });
-
-      // Qty locations (Center-aligned, blank -> NA on active row)
-      const q25 = (row.qty25kg || "").trim() || "NA";
-      const qBag = (row.qtyBag || "").trim() || "NA";
-      const qBin = (row.qtyBin || "").trim() || "NA";
-      addEdgeFreeText(COL_X.qty25kg[0], rb.top, COL_X.qty25kg[1], rb.bottom, q25, { fontSize: Math.min(baseFontSize, 9.5), align: "center" });
-      addEdgeFreeText(COL_X.qtyBag[0], rb.top, COL_X.qtyBag[1], rb.bottom, qBag, { fontSize: Math.min(baseFontSize, 9), align: "center" });
-      addEdgeFreeText(COL_X.qtyBin[0], rb.top, COL_X.qtyBin[1], rb.bottom, qBin, { fontSize: Math.min(baseFontSize, 9), align: "center" });
-
-      // Powder Composition (Center-aligned, vertical stacking on '+')
-      const compRaw = (row.comp || "").trim() || computeComposition(row.powderName, row.prevProd);
-      const compStacked = stackPlusVertically(compRaw);
-      addEdgeFreeText(COL_X.comp[0], rb.top, COL_X.comp[1], rb.bottom, compStacked, { fontSize: Math.min(baseFontSize, 8.8), align: "center" });
-
-      // After Flush Out Unit Wt & Qty (Center-aligned)
-      addEdgeFreeText(COL_X.unitWt2[0], rb.top, COL_X.unitWt2[1], rb.bottom, row.unitWt2, { fontSize: Math.min(baseFontSize, 10), align: "center" });
-      addEdgeFreeText(COL_X.qtyAfter[0], rb.top, COL_X.qtyAfter[1], rb.bottom, row.qtyAfter, { fontSize: Math.min(baseFontSize, 10), align: "center" });
-
-      // Signature columns intentionally omitted!
-
-      // PFO Lot No. (Center-aligned)
-      addEdgeFreeText(COL_X.pfoLot[0], rb.top, COL_X.pfoLot[1], rb.bottom, row.pfoLot, { fontSize: Math.min(baseFontSize, 9), align: "center" });
-
-      // Remarks (Left-aligned, vertically centered, wrapped cleanly)
-      addEdgeFreeText(COL_X.remarks[0], rb.top, COL_X.remarks[1], rb.bottom, row.remarks, { fontSize: Math.min(baseFontSize, 8.5), align: "left", wrap: true, padX: 3.0 });
-    });
-
-    const outBytes = await pdfDoc.save();
-    const blob = new Blob([outBytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-
-    let fileName = document.getElementById("fileNameInput").value.trim() || generateAutoFileName();
-    fileName = fileName.replace(/[\\/:*?"<>|]/g, "-").replace(/\.pdf$/i, "") + ".pdf";
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-
-    showToast(`Downloaded ${fileName} (Native Edge Editable)`, "success");
-  } catch (err) {
-    console.error(err);
-    showToast("Failed to generate PDF: " + err.message, "error");
-  }
-}
-
-// ============================================================
-// RE-IMPORT SAVED EDGE PDF
-// ============================================================
-document.getElementById("btnImportPdf").onclick = () => document.getElementById("importPdfInput").click();
-document.getElementById("importPdfInput").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  try {
-    const { PDFDocument, PDFName, PDFArray, PDFDict } = PDFLib;
-    const buf = await file.arrayBuffer();
-    const pdfDoc = await PDFDocument.load(buf);
-    const page = pdfDoc.getPages()[0];
-    const annots = page.node.lookup(PDFName.of("Annots"));
-
-    const imported = [createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
-
-    if (annots && annots instanceof PDFArray) {
-      for (let i = 0; i < annots.size(); i++) {
-        const annot = annots.lookup(i);
-        if (!(annot instanceof PDFDict)) continue;
-        const subtype = annot.get(PDFName.of("Subtype"));
-        if (!subtype || subtype.toString() !== "/FreeText") continue;
-
-        const rectObj = annot.lookup(PDFName.of("Rect"));
-        const contentsObj = annot.lookup(PDFName.of("Contents"));
-        if (!rectObj || !(rectObj instanceof PDFArray) || !contentsObj) continue;
-
-        const rx1 = rectObj.get(0).asNumber();
-        const ry1 = rectObj.get(1).asNumber();
-        const rx2 = rectObj.get(2).asNumber();
-        const ry2 = rectObj.get(3).asNumber();
-        const cx = (rx1 + rx2) / 2;
-        const cyTopDown = PDF_PAGE_HEIGHT - (ry1 + ry2) / 2;
-
-        let text = "";
-        if (typeof contentsObj.decodeText === "function") {
-          text = contentsObj.decodeText();
-        } else {
-          text = contentsObj.toString().replace(/^\(|\)$/g, "");
-        }
-        text = text.trim();
-        if (!text) continue;
-
-        const rowIdx = ROW_BOUNDS.findIndex(rb => cyTopDown >= rb.top - 2 && cyTopDown <= rb.bottom + 2);
-        if (rowIdx < 0) continue;
-
-        const row = imported[rowIdx];
-        row.active = true;
-        const rb = ROW_BOUNDS[rowIdx];
-        const inCol = (col) => cx >= col[0] - 2 && cx <= col[1] + 2;
-
-        if (inCol(COL_X.dtl)) {
-          if (cyTopDown < rb.timeTop - 4) row.date = text;
-          else if (cyTopDown < rb.lineTop - 4) row.time = text;
-          else row.line = /2/.test(text) ? "Line 2" : /1/.test(text) ? "Line 1" : text;
-        } else if (inCol(COL_X.prevWo)) {
-          const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-          row.prevWoNo = lines[0] || "";
-          row.prevProd = lines.slice(1).join(" ");
-        } else if (inCol(COL_X.nextWo)) {
-          const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-          row.nextWoNo = lines[0] || "";
-          row.nextProd = lines.slice(1).join(" ");
-        } else if (inCol(COL_X.powder)) {
-          row.powderName = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim();
-        } else if (inCol(COL_X.lotNo)) {
-          row.lotNo = text;
-        } else if (inCol(COL_X.unitWt1)) {
-          row.unitWt1 = text;
-        } else if (inCol(COL_X.qty25kg)) {
-          row.qty25kg = text;
-        } else if (inCol(COL_X.qtyBag)) {
-          row.qtyBag = text;
-        } else if (inCol(COL_X.qtyBin)) {
-          row.qtyBin = text;
-        } else if (inCol(COL_X.comp)) {
-          row.comp = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, " + ").trim();
-          row.compManual = true;
-        } else if (inCol(COL_X.unitWt2)) {
-          row.unitWt2 = text;
-        } else if (inCol(COL_X.qtyAfter)) {
-          row.qtyAfter = text;
-        } else if (inCol(COL_X.pfoLot)) {
-          row.pfoLot = text;
-        } else if (inCol(COL_X.remarks)) {
-          row.remarks = text.replace(/\r?\n/g, " ");
-        }
-      }
-    }
-
-    if (!imported.some(r => r.active)) {
-      imported[0] = createEmptyRow(true);
-      showToast("No Edge text annotations found in this PDF.", "error");
-    } else {
-      rowsData = imported;
-      saveRowsData();
-      renderTable();
-      document.getElementById("fileNameInput").value = file.name.replace(/\.pdf$/i, "");
-      manualFilenameEdited = false;
-      showToast("Imported Edge PDF entries!", "success");
-    }
-  } catch (err) {
-    console.error(err);
-    showToast("Could not import PDF: " + err.message, "error");
-  }
-  e.target.value = "";
-};
-
-// ============================================================
-// SETTINGS MODAL
-// ============================================================
-function openSettings() {
-  document.getElementById("setWoPrefix").value = settings.woPrefix;
-  document.getElementById("setPfoPrefix").value = settings.pfoPrefix;
-  document.getElementById("setPowderName").value = settings.powderName;
-  document.getElementById("setLotNo").value = settings.lotNo;
-  document.getElementById("setUnitWt").value = settings.unitWt;
-  document.getElementById("setFontSize").value = settings.fontSize;
-  document.getElementById("setIgnorePrefixes").value = settings.ignorePrefixes || "";
-  document.getElementById("setRemarks").value = settings.remarks;
-  setModalColor(settings.textColor);
-  document.getElementById("settingsModal").classList.add("open");
-}
-
-function setModalColor(hex) {
-  document.getElementById("setTextColor").value = hex;
-  document.getElementById("setColorHex").textContent = hex.toUpperCase();
-  document.querySelectorAll(".swatch-btn").forEach(b => {
-    b.classList.toggle("selected", b.dataset.color.toUpperCase() === hex.toUpperCase());
-  });
-}
-
-document.querySelectorAll(".swatch-btn").forEach(b => {
-  b.onclick = () => setModalColor(b.dataset.color);
-});
-document.getElementById("setTextColor").oninput = (e) => setModalColor(e.target.value);
-
-document.getElementById("btnSettings").onclick = openSettings;
-document.getElementById("btnCloseSettings").onclick = () => document.getElementById("settingsModal").classList.remove("open");
-document.getElementById("settingsModal").onclick = (e) => {
-  if (e.target.id === "settingsModal") e.target.classList.remove("open");
-};
-
-document.getElementById("btnSaveSettings").onclick = () => {
-  settings = {
-    woPrefix: document.getElementById("setWoPrefix").value.trim(),
-    pfoPrefix: document.getElementById("setPfoPrefix").value.trim(),
-    powderName: document.getElementById("setPowderName").value.trim(),
-    lotNo: document.getElementById("setLotNo").value.trim(),
-    unitWt: document.getElementById("setUnitWt").value.trim(),
-    fontSize: parseFloat(document.getElementById("setFontSize").value) || 10,
-    ignorePrefixes: document.getElementById("setIgnorePrefixes").value.trim(),
-    remarks: document.getElementById("setRemarks").value.trim(),
-    textColor: document.getElementById("setTextColor").value
-  };
-  saveSettings();
-  document.getElementById("settingsModal").classList.remove("open");
-  renderTable();
-  showToast("Settings saved!", "success");
-};
-
-document.getElementById("btnResetDefaults").onclick = () => {
-  settings = { ...DEFAULT_SETTINGS };
-  saveSettings();
-  openSettings();
-  showToast("Restored factory defaults.", "success");
-};
-
-document.getElementById("btnCopyConfig").onclick = async () => {
-  const snippet = "const DEFAULT_SETTINGS = " + JSON.stringify(settings, null, 2) + ";";
-  try {
-    await navigator.clipboard.writeText(snippet);
-    showToast("Copied GitHub config snippet to clipboard!", "success");
-  } catch {
-    showToast("Copy failed — check browser permissions.", "error");
-  }
-};
-
-// ============================================================
-// TOP CONTROLS & INIT
-// ============================================================
-document.getElementById("btnDownload").onclick = generateEdgePDF;
-document.getElementById("btnAutoName").onclick = () => {
-  manualFilenameEdited = false;
-  const auto = generateAutoFileName();
-  if (!auto) {
-    showToast("Enter at least one PFO number first to auto-name.", "error");
-  } else {
-    updateAutoFileName(true);
-    showToast("Filename updated!", "success");
-  }
-};
-document.getElementById("fileNameInput").addEventListener("input", () => {
-  manualFilenameEdited = true;
-});
-
-document.getElementById("btnReset").onclick = () => {
-  if (!confirm("Reset all 5 rows to blank (Row 1 with today's defaults)?")) return;
-  rowsData = [createEmptyRow(true), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
-  manualFilenameEdited = false;
-  document.getElementById("fileNameInput").value = "";
-  saveRowsData();
-  renderTable();
-  showToast("Form reset.", "success");
-};
-
-function initTheme() {
-  const saved = localStorage.getItem(STORAGE_THEME_KEY) || "light";
-  document.documentElement.setAttribute("data-theme", saved);
-}
-document.getElementById("btnTheme").onclick = () => {
-  const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-  document.documentElement.setAttribute("data-theme", cur);
-  localStorage.setItem(STORAGE_THEME_KEY, cur);
-};
-
-// Boot
-initTheme();
-applyFillColor();
-renderTable();
-updateAutoFileName();
-autoLoadTemplate();
-</script>
+<script src="./js/config.js"></script>
+<script src="./js/app.js"></script>
 </body>
 </html>
