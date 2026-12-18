@@ -152,6 +152,14 @@
           </select>
         </div>
         <div class="field-grp full">
+          <label>PDF Text Weight (Boldness)</label>
+          <select id="genTextWeight" class="theme-select" style="padding:8px 10px;font-size:13px;">
+            <option value="medium">Medium Bold (Recommended)</option>
+            <option value="bold">Heavy Bold</option>
+            <option value="normal">Normal (Light)</option>
+          </select>
+        </div>
+        <div class="field-grp full">
           <label>PDF Ink Color</label>
           <div class="color-row">
             <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
@@ -201,6 +209,7 @@
       <button type="button" class="tab-btn" data-tab="staff">👥 Staff &amp; Chips</button>
       <button type="button" class="tab-btn" data-tab="pfo">PFO</button>
       <button type="button" class="tab-btn" data-tab="pco">PCO</button>
+      <button type="button" class="tab-btn" data-tab="prefixes">🏷️ Prefixes</button>
       <button type="button" class="tab-btn" data-tab="shared">🎨 Fonts &amp; Shared</button>
       <button type="button" class="tab-btn" data-tab="guides">💬 Field Guides</button>
       <button type="button" class="tab-btn" data-tab="github">🚀 GitHub Sync</button>
@@ -242,11 +251,27 @@
         <div class="field-grp full"><label>PCO Default Remarks</label><textarea id="pcoRemarks" rows="2"></textarea></div>
       </div>
 
+      <!-- Editable Field Prefixes Tab -->
+      <div class="modal-body hidden" id="admTab_prefixes">
+        <div class="field-grp full">
+          <small style="color:var(--muted);">Set custom auto-filled prefixes/defaults for any form field. Leave blank if you want the field to start empty. Push to GitHub to update for everyone.</small>
+        </div>
+        <div id="admPrefixGrid" style="display:contents;"></div>
+      </div>
+
       <!-- Fonts & Shared Tab -->
       <div class="modal-body hidden" id="admTab_shared">
         <div class="field-grp"><label>Default W/O Prefix (Other Forms)</label><input type="text" id="setSharedWo" /></div>
         <div class="field-grp"><label>Batch Record Min Digits (e.g. 2 = 01)</label><input type="number" id="setBatchMinDigits" min="2" max="4" step="1" /></div>
         <div class="field-grp full"><label>Omit Prefixes in PFO/PCO Composition (comma-separated)</label><input type="text" id="setIgnorePrefixes" /></div>
+        <div class="field-grp full">
+          <label>Default PDF Text Weight (Boldness — pushes to all users)</label>
+          <select id="admTextWeight" class="theme-select" style="padding:8px 10px;font-size:13px;">
+            <option value="medium">Medium Bold (Recommended)</option>
+            <option value="bold">Heavy Bold</option>
+            <option value="normal">Normal (Light)</option>
+          </select>
+        </div>
         <div class="field-grp full">
           <label>Default PDF Ink Color</label>
           <div class="color-row">
