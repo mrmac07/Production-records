@@ -503,7 +503,7 @@
   <div class="brand">
     <img src="./icon.svg" alt="Icon" />
     <div>
-      <h1>Flush Out Record — Editable PDF</h1>
+      <h1>Flush Out Record — Native Edge PDF</h1>
       <small>ANBROS INDUSTRIES(S) PTE LTD &bull; ANBP/PROD/F008 (Issue 04)</small>
     </div>
   </div>
@@ -513,11 +513,11 @@
     <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
     <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
 
-    <button class="btn" id="btnImportPdf" title="Reload a previously saved Flush Out Record PDF">📂 Import PDF</button>
+    <button class="btn" id="btnImportPdf" title="Reload a previously saved Edge PDF">📂 Import PDF</button>
     <button class="btn" id="btnSettings">⚙️ Settings</button>
     <button class="btn" id="btnTheme" title="Toggle Dark/Light Theme">🌓</button>
     <button class="btn btn-danger" id="btnReset">🗑️ Reset</button>
-    <button class="btn btn-primary" id="btnDownload">⬇️ Download Editable PDF</button>
+    <button class="btn btn-primary" id="btnDownload">⬇️ Download Edge PDF</button>
   </div>
 </header>
 
@@ -536,9 +536,9 @@
   <section class="sheet-card">
     <div class="sheet-header">
       <div class="meta">
-        <strong>Template:</strong> Exact <code>FLUSH OUT RECORD.pdf</code> &bull;
-        <strong>Signatures:</strong> Left blank for manual signing &bull;
-        <strong>Edge Editing:</strong> Only filled values remain editable
+        <strong>Format:</strong> Native Edge Text Annotations (No grey/blue boxes, click to edit in Edge) &bull;
+        <strong>Empty Rows:</strong> 100% Blank &bull;
+        <strong>Signatures:</strong> Manual
       </div>
       <div class="hint-bar">
         <span><kbd>Enter</kbd> Next cell (auto-accepts defaults)</span>
@@ -671,23 +671,23 @@ const DEFAULT_SETTINGS = {
   unitWt: "25",
   remarks: "Others, Keep in 5P. Reserved for micro test.",
   textColor: "#0077D4",
-  fontSize: 9
+  fontSize: 10
 };
 
-const STORAGE_SETTINGS_KEY = "anbros_flushout_settings_v2";
-const STORAGE_DATA_KEY = "anbros_flushout_data_v2";
-const STORAGE_THEME_KEY = "anbros_flushout_theme_v2";
+const STORAGE_SETTINGS_KEY = "anbros_flushout_settings_v3";
+const STORAGE_DATA_KEY = "anbros_flushout_data_v3";
+const STORAGE_THEME_KEY = "anbros_flushout_theme_v3";
 const TEMPLATE_FILENAME = "./FLUSH OUT RECORD.pdf";
 
 // Exact coordinates extracted from FLUSH OUT RECORD.pdf (A4 Landscape: 841.92 x 595.32)
-// Format: top-down pdfplumber coordinates (x0, top, x1, bottom)
+// Format: top-down coordinates (y = 0 at top of page)
 const PDF_PAGE_HEIGHT = 595.32;
 const ROW_BOUNDS = [
-  { top: 166.4, bottom: 247.6, dateTop: 176.2, dateBot: 192.6, timeTop: 203.4, timeBot: 219.8, lineTop: 230.6, lineBot: 247.0 },
-  { top: 247.6, bottom: 329.4, dateTop: 257.8, dateBot: 274.3, timeTop: 285.0, timeBot: 301.6, lineTop: 312.3, lineBot: 328.8 },
-  { top: 329.4, bottom: 411.1, dateTop: 339.5, dateBot: 356.1, timeTop: 366.8, timeBot: 383.3, lineTop: 394.0, lineBot: 410.5 },
-  { top: 411.1, bottom: 492.8, dateTop: 421.2, dateBot: 437.8, timeTop: 448.5, timeBot: 465.0, lineTop: 475.8, lineBot: 492.2 },
-  { top: 492.8, bottom: 575.0, dateTop: 503.0, dateBot: 519.5, timeTop: 530.2, timeBot: 546.8, lineTop: 557.5, lineBot: 574.2 }
+  { top: 166.4, bottom: 247.6, dateTop: 175.8, dateBot: 192.6, timeTop: 203.0, timeBot: 219.8, lineTop: 230.2, lineBot: 247.0 },
+  { top: 247.6, bottom: 329.4, dateTop: 257.4, dateBot: 274.3, timeTop: 284.6, timeBot: 301.6, lineTop: 311.9, lineBot: 328.8 },
+  { top: 329.4, bottom: 411.1, dateTop: 339.1, dateBot: 356.1, timeTop: 366.4, timeBot: 383.3, lineTop: 393.6, lineBot: 410.5 },
+  { top: 411.1, bottom: 492.8, dateTop: 420.8, dateBot: 437.8, timeTop: 448.1, timeBot: 465.0, lineTop: 475.4, lineBot: 492.2 },
+  { top: 492.8, bottom: 575.0, dateTop: 502.6, dateBot: 519.5, timeTop: 529.8, timeBot: 546.8, lineTop: 557.1, lineBot: 574.2 }
 ];
 
 const COL_X = {
@@ -814,13 +814,21 @@ function computeComposition(powderName, prevProd) {
   return parts.join(" + ");
 }
 
+// Format any '+' separated string vertically: "SWP+SMP" -> "SWP\n+\nSMP"
+function stackPlusVertically(str) {
+  const clean = (str || "").trim();
+  if (!clean) return "";
+  if (!clean.includes("+")) return clean;
+  const parts = clean.split("+").map(s => s.trim()).filter(Boolean);
+  return parts.join("\n+\n");
+}
+
 function extractPfoNumbers() {
   const nums = [];
   rowsData.forEach(r => {
     if (!r.active) return;
     const raw = (r.pfoLot || "").trim();
     if (!raw) return;
-    // Strip prefix like PFO- or PFO
     const stripped = raw.replace(/^PFO[-\s]*/i, "").trim();
     if (stripped.length > 0) {
       nums.push(stripped);
@@ -848,14 +856,6 @@ function updateAutoFileName(force = false) {
   }
 }
 
-function activateRow(idx) {
-  if (!rowsData[idx].active) {
-    rowsData[idx] = createEmptyRow(true);
-    saveRowsData();
-    renderTable();
-  }
-}
-
 function clearRow(idx) {
   rowsData[idx] = createEmptyRow(idx === 0);
   saveRowsData();
@@ -871,7 +871,6 @@ function copyFromAbove(idx) {
     return;
   }
   const clone = { ...prev, active: true };
-  // Increment PFO number if numeric
   const m = (prev.pfoLot || "").match(/^(.*?)(\d+)$/);
   if (m) {
     const nextNum = String(parseInt(m[2], 10) + 1).padStart(m[2].length, "0");
@@ -884,7 +883,6 @@ function copyFromAbove(idx) {
   showToast(`Copied Row ${idx} into Row ${idx + 1}`, "success");
 }
 
-// Focus order within each row
 const FIELD_ORDER = [
   "date", "time", "line",
   "prevWoNo", "prevProd",
@@ -901,7 +899,6 @@ function focusField(rowIdx, fieldName) {
   if (el) {
     el.focus();
     if (el.tagName === "INPUT" && el.type === "text") {
-      // Place cursor at end for prefixed fields, select all for numeric defaults
       if (fieldName === "unitWt1" || fieldName === "unitWt2" || fieldName === "date") {
         el.select();
       } else {
@@ -917,7 +914,6 @@ function moveNextField(rowIdx, currentField) {
   if (pos >= 0 && pos < FIELD_ORDER.length - 1) {
     focusField(rowIdx, FIELD_ORDER[pos + 1]);
   } else if (rowIdx < 4) {
-    // Move to next row's Date and activate it
     if (!rowsData[rowIdx + 1].active) {
       rowsData[rowIdx + 1] = createEmptyRow(true);
       saveRowsData();
@@ -1026,7 +1022,6 @@ function esc(v) {
 }
 
 function bindTableEvents() {
-  // Row action buttons
   document.querySelectorAll("[data-act='copy']").forEach(b => {
     b.onclick = () => copyFromAbove(parseInt(b.dataset.row, 10));
   });
@@ -1043,7 +1038,6 @@ function bindTableEvents() {
     };
   });
 
-  // Line bubble clicks
   document.querySelectorAll(".line-pill").forEach(btn => {
     btn.onclick = () => {
       const idx = parseInt(btn.dataset.row, 10);
@@ -1055,7 +1049,6 @@ function bindTableEvents() {
     };
   });
 
-  // Line bubble keyboard (1, 2, Enter)
   document.querySelectorAll(".line-bubbles").forEach(box => {
     box.addEventListener("keydown", (e) => {
       const idx = parseInt(box.dataset.row, 10);
@@ -1080,7 +1073,6 @@ function bindTableEvents() {
     });
   });
 
-  // Inputs & Textareas
   document.querySelectorAll(".cell-input, .cell-textarea").forEach(el => {
     el.addEventListener("focus", () => {
       const idx = parseInt(el.dataset.row, 10);
@@ -1122,7 +1114,6 @@ function bindTableEvents() {
         const idx = parseInt(el.dataset.row, 10);
         const field = el.dataset.field;
 
-        // Auto-accept defaults if left empty on Enter
         if (!el.value.trim()) {
           if (field === "date") { el.value = getTodayStr(); rowsData[idx].date = el.value; }
           if (field === "unitWt1") { el.value = settings.unitWt; rowsData[idx].unitWt1 = el.value; }
@@ -1155,9 +1146,7 @@ async function autoLoadTemplate() {
   }
 }
 
-document.getElementById("tplStatus").onclick = () => {
-  document.getElementById("tplFileInput").click();
-};
+document.getElementById("tplStatus").onclick = () => document.getElementById("tplFileInput").click();
 document.getElementById("tplFileInput").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -1169,7 +1158,7 @@ document.getElementById("tplFileInput").onchange = async (e) => {
 };
 
 // ============================================================
-// PDF GENERATION (Exact Template + Edge-Editable Blue Centered AcroForm Fields)
+// NATIVE EDGE FREETEXT ANNOTATION PDF GENERATOR
 // ============================================================
 function hexToRgb01(hex) {
   const clean = (hex || "#0077D4").replace("#", "");
@@ -1181,7 +1170,49 @@ function hexToRgb01(hex) {
   };
 }
 
-async function generateEditablePDF() {
+function pdfEscape(str) {
+  return String(str)
+    .replace(/\\/g, "\\\\")
+    .replace(/\(/g, "\\(")
+    .replace(/\)/g, "\\)");
+}
+
+function formatPdfDateNow() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `D:${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}+08'00'`;
+}
+
+function makeUuid() {
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+function wrapTextToLines(text, font, fontSize, maxWidth) {
+  const rawLines = String(text).split(/\r?\n/);
+  const out = [];
+  rawLines.forEach(raw => {
+    const words = raw.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return;
+    let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = cur + " " + words[i];
+      if (font.widthOfTextAtSize(test, fontSize) <= maxWidth) {
+        cur = test;
+      } else {
+        out.push(cur);
+        cur = words[i];
+      }
+    }
+    out.push(cur);
+  });
+  return out;
+}
+
+async function generateEdgePDF() {
   // Rule 5: Block download if no PFO number is entered
   const pfoNums = extractPfoNumbers();
   if (pfoNums.length === 0) {
@@ -1196,96 +1227,196 @@ async function generateEditablePDF() {
   }
 
   try {
-    const { PDFDocument, StandardFonts, rgb, TextAlignment, PDFName, PDFBool } = PDFLib;
+    const { PDFDocument, StandardFonts, PDFName, PDFString, PDFNumber, PDFArray } = PDFLib;
     const pdfDoc = await PDFDocument.load(templateBytes);
     const page = pdfDoc.getPages()[0];
-    const form = pdfDoc.getForm();
     const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
     const { r, g, b } = hexToRgb01(settings.textColor);
-    const textColor = rgb(r, g, b);
-    const baseFontSize = Number(settings.fontSize) || 9;
+    const rStr = r.toFixed(6);
+    const gStr = g.toFixed(6);
+    const bStr = b.toFixed(6);
+    const baseFontSize = Number(settings.fontSize) || 10;
+    const nowPdfDate = formatPdfDateNow();
 
-    // Helper: place an Edge-editable centered blue AcroForm text field safely (no /DA crash!)
-    function addField(name, x0, top, x1, bottom, value, opts = {}) {
-      const tf = form.createTextField(name);
-      const isMultiline = Boolean(opts.multiline);
-      if (isMultiline) tf.enableMultiline();
-      tf.setAlignment(TextAlignment.Center);
+    // Ensure page has /Annots array
+    let annots = page.node.lookup(PDFName.of("Annots"));
+    if (!annots || !(annots instanceof PDFArray)) {
+      annots = pdfDoc.context.obj([]);
+      page.node.set(PDFName.of("Annots"), annots);
+    }
 
-      const x = x0;
-      const width = Math.max(10, x1 - x0);
-      const y = PDF_PAGE_HEIGHT - bottom;
-      const height = Math.max(12, bottom - top);
+    // Create a native Microsoft Edge FreeTextTypewriter annotation (NO blue box in Adobe, NO grey box in Edge, click-to-edit in Edge)
+    function addEdgeFreeText(x0, top, x1, bottom, rawText, opts = {}) {
+      const textStr = String(rawText || "").trim();
+      if (!textStr) return; // NEVER create empty boxes!
 
-      // Attach to page FIRST so pdf-lib creates the /DA entry with our blue color & font
-      tf.addToPage(page, {
-        x, y, width, height,
-        textColor,
-        borderWidth: 0,
-        font
+      const cellW = x1 - x0;
+      const cellH = bottom - top;
+      const padX = opts.padX !== undefined ? opts.padX : 2.0;
+      const maxTextW = Math.max(8, cellW - padX * 2);
+
+      let fontSize = opts.fontSize || baseFontSize;
+      let lines = opts.wrap
+        ? wrapTextToLines(textStr, font, fontSize, maxTextW)
+        : textStr.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+      if (lines.length === 0) return;
+
+      // Auto-shrink slightly if any single line exceeds cell width
+      let maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
+      while (maxLineW > maxTextW && fontSize > 6.5) {
+        fontSize -= 0.4;
+        if (opts.wrap) lines = wrapTextToLines(textStr, font, fontSize, maxTextW);
+        maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
+      }
+
+      // Auto-shrink slightly if total height exceeds cell height
+      let leading = fontSize * 1.15;
+      while (lines.length * leading > cellH - 2 && fontSize > 6.5) {
+        fontSize -= 0.4;
+        leading = fontSize * 1.15;
+      }
+
+      maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
+      const boxW = Math.min(cellW, maxLineW + 4);
+      const boxH = Math.min(cellH, lines.length * leading + 2);
+
+      // Center tightly inside the cell (both horizontally and vertically)
+      const cx = (x0 + x1) / 2;
+      const cyTopDown = (top + bottom) / 2;
+      const cyPdf = PDF_PAGE_HEIGHT - cyTopDown;
+
+      const rx1 = cx - boxW / 2;
+      const rx2 = cx + boxW / 2;
+      const ry1 = cyPdf - boxH / 2;
+      const ry2 = cyPdf + boxH / 2;
+
+      // Build clean Appearance Stream (/AP /N) with transparent background and centered blue text
+      const streamLines = [
+        "q",
+        `${rStr} ${gStr} ${bStr} rg`,
+        `${rStr} ${gStr} ${bStr} RG`,
+        "BT",
+        `/Helv ${fontSize.toFixed(4)} Tf`
+      ];
+
+      // Vertical start inside local BBox [0, 0, boxW, boxH]
+      // Ascent approximation for Helvetica ~ 0.72 * fontSize
+      const ascent = fontSize * 0.72;
+      const totalBlockH = (lines.length - 1) * leading + ascent;
+      const firstBaselineY = (boxH + totalBlockH) / 2 - ascent;
+
+      lines.forEach((line, i) => {
+        const lw = font.widthOfTextAtSize(line, fontSize);
+        const lx = Math.max(0, (boxW - lw) / 2);
+        const ly = firstBaselineY - i * leading;
+        streamLines.push(`1 0 0 1 ${lx.toFixed(3)} ${ly.toFixed(3)} Tm`);
+        streamLines.push(`(${pdfEscape(line)}) Tj`);
       });
 
-      // Set font size AFTER addToPage (prevents "No /DA entry found" error)
-      tf.setFontSize(opts.fontSize || baseFontSize);
+      streamLines.push("ET", "Q");
+      const apStreamContent = streamLines.join("\n") + "\n";
 
-      if (value !== undefined && value !== null && String(value).trim() !== "") {
-        tf.setText(String(value));
-      }
+      const apStream = pdfDoc.context.flateStream(apStreamContent, {
+        Type: PDFName.of("XObject"),
+        Subtype: PDFName.of("Form"),
+        FormType: PDFNumber.of(1),
+        BBox: pdfDoc.context.obj([0, 0, Number(boxW.toFixed(3)), Number(boxH.toFixed(3))]),
+        Matrix: pdfDoc.context.obj([1, 0, 0, 1, 0, 0]),
+        Resources: pdfDoc.context.obj({
+          Font: {
+            Helv: font.ref
+          }
+        })
+      });
+      const apStreamRef = pdfDoc.context.register(apStream);
+
+      const daStr = `${leading.toFixed(6)} TL /Helv ${fontSize.toFixed(6)} Tf ${rStr} ${gStr} ${bStr} rg ${rStr} ${gStr} ${bStr} RG `;
+      const contentsText = lines.join("\n");
+
+      const annotDict = pdfDoc.context.obj({
+        Type: PDFName.of("Annot"),
+        Subtype: PDFName.of("FreeText"),
+        IT: PDFName.of("FreeTextTypewriter"),
+        Rect: [Number(rx1.toFixed(3)), Number(ry1.toFixed(3)), Number(rx2.toFixed(3)), Number(ry2.toFixed(3))],
+        Contents: PDFString.of(contentsText),
+        DA: PDFString.of(daStr),
+        Q: PDFNumber.of(1), // Centered alignment
+        C: [Number(rStr), Number(gStr), Number(bStr)],
+        CA: PDFNumber.of(1),
+        F: PDFNumber.of(4), // Print flag
+        BS: {
+          Type: PDFName.of("Border"),
+          S: PDFName.of("S"),
+          W: PDFNumber.of(0)
+        },
+        NM: PDFString.of(makeUuid()),
+        CreationDate: PDFString.of(nowPdfDate),
+        M: PDFString.of(nowPdfDate),
+        Rotate: PDFNumber.of(0),
+        P: page.ref,
+        AP: {
+          N: apStreamRef
+        }
+      });
+
+      const annotRef = pdfDoc.context.register(annotDict);
+      annots.push(annotRef);
     }
 
     rowsData.forEach((row, idx) => {
-      const n = idx + 1;
+      if (!row.active) return; // Unused rows remain 100% blank!
       const rb = ROW_BOUNDS[idx];
-      const active = row.active;
 
-      // For Qty locations on an active row: if blank, default to NA; unused rows stay 100% blank
-      const q25 = active ? ((row.qty25kg || "").trim() || "NA") : "";
-      const qBag = active ? ((row.qtyBag || "").trim() || "NA") : "";
-      const qBin = active ? ((row.qtyBin || "").trim() || "NA") : "";
+      // Date / Time / Line
+      addEdgeFreeText(COL_X.dtl[0], rb.dateTop, COL_X.dtl[1], rb.dateBot, row.date, { fontSize: Math.min(baseFontSize, 9.5) });
+      addEdgeFreeText(COL_X.dtl[0], rb.timeTop, COL_X.dtl[1], rb.timeBot, row.time, { fontSize: Math.min(baseFontSize, 9.5) });
+      addEdgeFreeText(COL_X.dtl[0], rb.lineTop, COL_X.dtl[1], rb.lineBot, row.line, { fontSize: Math.min(baseFontSize, 9.5) });
 
-      // Date / Time / Line (placed cleanly below printed labels)
-      addField(`r${n}_date`, COL_X.dtl[0], rb.dateTop, COL_X.dtl[1], rb.dateBot, active ? row.date : "", { fontSize: Math.min(baseFontSize, 8.5) });
-      addField(`r${n}_time`, COL_X.dtl[0], rb.timeTop, COL_X.dtl[1], rb.timeBot, active ? row.time : "", { fontSize: Math.min(baseFontSize, 8.5) });
-      addField(`r${n}_line`, COL_X.dtl[0], rb.lineTop, COL_X.dtl[1], rb.lineBot, active ? row.line : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      // Previous W/O (stacked 2-line single annotation, matching sample PDF)
+      const prevCombined = [row.prevWoNo, row.prevProd].map(s => (s || "").trim()).filter(Boolean).join("\n");
+      addEdgeFreeText(COL_X.prevWo[0], rb.top, COL_X.prevWo[1], rb.bottom, prevCombined, { fontSize: Math.min(baseFontSize, 8.5) });
 
-      // Two stacked centered single-line fields in the vertical middle of Prev W/O and Next W/O
-      const midY = (rb.top + rb.bottom) / 2;
-      addField(`r${n}_prevWoNo`, COL_X.prevWo[0], midY - 15, COL_X.prevWo[1], midY, active ? row.prevWoNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
-      addField(`r${n}_prevProd`, COL_X.prevWo[0], midY, COL_X.prevWo[1], midY + 15, active ? row.prevProd : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      // Next W/O
+      const nextCombined = [row.nextWoNo, row.nextProd].map(s => (s || "").trim()).filter(Boolean).join("\n");
+      addEdgeFreeText(COL_X.nextWo[0], rb.top, COL_X.nextWo[1], rb.bottom, nextCombined, { fontSize: Math.min(baseFontSize, 8.5) });
 
-      addField(`r${n}_nextWoNo`, COL_X.nextWo[0], midY - 15, COL_X.nextWo[1], midY, active ? row.nextWoNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
-      addField(`r${n}_nextProd`, COL_X.nextWo[0], midY, COL_X.nextWo[1], midY + 15, active ? row.nextProd : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      // Powder Name (stacks vertically on '+' like SWP\n+\nSMP)
+      const powderStacked = stackPlusVertically(row.powderName);
+      addEdgeFreeText(COL_X.powder[0], rb.top, COL_X.powder[1], rb.bottom, powderStacked, { fontSize: Math.min(baseFontSize, 9.5) });
 
-      // Single-line vertically & horizontally centered cells
-      addField(`r${n}_powderName`, COL_X.powder[0], rb.top + 4, COL_X.powder[1], rb.bottom - 4, active ? row.powderName : "");
-      addField(`r${n}_lotNo`, COL_X.lotNo[0], rb.top + 4, COL_X.lotNo[1], rb.bottom - 4, active ? row.lotNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
-      addField(`r${n}_unitWt1`, COL_X.unitWt1[0], rb.top + 4, COL_X.unitWt1[1], rb.bottom - 4, active ? row.unitWt1 : "");
-      addField(`r${n}_qty25kg`, COL_X.qty25kg[0], rb.top + 4, COL_X.qty25kg[1], rb.bottom - 4, q25);
-      addField(`r${n}_qtyBag`, COL_X.qtyBag[0], rb.top + 4, COL_X.qtyBag[1], rb.bottom - 4, qBag);
-      addField(`r${n}_qtyBin`, COL_X.qtyBin[0], rb.top + 4, COL_X.qtyBin[1], rb.bottom - 4, qBin);
+      // Lot No.
+      addEdgeFreeText(COL_X.lotNo[0], rb.top, COL_X.lotNo[1], rb.bottom, row.lotNo, { fontSize: Math.min(baseFontSize, 9.5) });
 
-      // Powder Composition — compact multiline box centered in middle of cell
-      const compVal = active ? (row.comp || computeComposition(row.powderName, row.prevProd)) : "";
-      const compFormatted = compVal ? compVal.replace(/\s*\+\s*/g, "\n+\n") : "";
-      addField(`r${n}_comp`, COL_X.comp[0], midY - 22, COL_X.comp[1], midY + 22, compFormatted, { multiline: true, fontSize: Math.min(baseFontSize, 8.5) });
+      // Unit Wt (kg)
+      addEdgeFreeText(COL_X.unitWt1[0], rb.top, COL_X.unitWt1[1], rb.bottom, row.unitWt1, { fontSize: Math.min(baseFontSize, 10) });
+
+      // Qty (bag) used at each location — default to NA if blank on active row
+      const q25 = (row.qty25kg || "").trim() || "NA";
+      const qBag = (row.qtyBag || "").trim() || "NA";
+      const qBin = (row.qtyBin || "").trim() || "NA";
+      addEdgeFreeText(COL_X.qty25kg[0], rb.top, COL_X.qty25kg[1], rb.bottom, q25, { fontSize: Math.min(baseFontSize, 9.5) });
+      addEdgeFreeText(COL_X.qtyBag[0], rb.top, COL_X.qtyBag[1], rb.bottom, qBag, { fontSize: Math.min(baseFontSize, 9) });
+      addEdgeFreeText(COL_X.qtyBin[0], rb.top, COL_X.qtyBin[1], rb.bottom, qBin, { fontSize: Math.min(baseFontSize, 9) });
+
+      // Powder Composition (stacks vertically on '+' like SWP\n+\nSMP\n+\nWPC)
+      const compRaw = (row.comp || "").trim() || computeComposition(row.powderName, row.prevProd);
+      const compStacked = stackPlusVertically(compRaw);
+      addEdgeFreeText(COL_X.comp[0], rb.top, COL_X.comp[1], rb.bottom, compStacked, { fontSize: Math.min(baseFontSize, 8.8) });
 
       // After Flush Out Unit Wt & Qty
-      addField(`r${n}_unitWt2`, COL_X.unitWt2[0], rb.top + 4, COL_X.unitWt2[1], rb.bottom - 4, active ? row.unitWt2 : "");
-      addField(`r${n}_qtyAfter`, COL_X.qtyAfter[0], rb.top + 4, COL_X.qtyAfter[1], rb.bottom - 4, active ? row.qtyAfter : "");
+      addEdgeFreeText(COL_X.unitWt2[0], rb.top, COL_X.unitWt2[1], rb.bottom, row.unitWt2, { fontSize: Math.min(baseFontSize, 10) });
+      addEdgeFreeText(COL_X.qtyAfter[0], rb.top, COL_X.qtyAfter[1], rb.bottom, row.qtyAfter, { fontSize: Math.min(baseFontSize, 10) });
 
       // Signature columns intentionally omitted!
 
-      // PFO Lot No
-      addField(`r${n}_pfoLot`, COL_X.pfoLot[0], rb.top + 4, COL_X.pfoLot[1], rb.bottom - 4, active ? row.pfoLot : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      // PFO Lot No.
+      addEdgeFreeText(COL_X.pfoLot[0], rb.top, COL_X.pfoLot[1], rb.bottom, row.pfoLot, { fontSize: Math.min(baseFontSize, 9) });
 
-      // Remarks — centered multiline box in middle of cell
-      addField(`r${n}_remarks`, COL_X.remarks[0], midY - 28, COL_X.remarks[1], midY + 28, active ? row.remarks : "", { multiline: true, fontSize: Math.min(baseFontSize, 8) });
+      // Remarks (wrapped neatly and centered)
+      addEdgeFreeText(COL_X.remarks[0], rb.top, COL_X.remarks[1], rb.bottom, row.remarks, { fontSize: Math.min(baseFontSize, 8.5), wrap: true, padX: 2.5 });
     });
-
-    // Generate clean appearances & tell Edge/Acrobat to render editable fields properly
-    form.updateFieldAppearances(font);
-    form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
 
     const outBytes = await pdfDoc.save();
     const blob = new Blob([outBytes], { type: "application/pdf" });
@@ -1302,7 +1433,7 @@ async function generateEditablePDF() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
 
-    showToast(`Downloaded ${fileName} (Editable in Edge)`, "success");
+    showToast(`Downloaded ${fileName} (Native Edge Editable)`, "success");
   } catch (err) {
     console.error(err);
     showToast("Failed to generate PDF: " + err.message, "error");
@@ -1310,59 +1441,111 @@ async function generateEditablePDF() {
 }
 
 // ============================================================
-// RE-IMPORT SAVED PDF BACK INTO FORM
+// RE-IMPORT SAVED EDGE PDF (Reads native FreeText annotations!)
 // ============================================================
 document.getElementById("btnImportPdf").onclick = () => document.getElementById("importPdfInput").click();
 document.getElementById("importPdfInput").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
+    const { PDFDocument, PDFName, PDFArray, PDFDict } = PDFLib;
     const buf = await file.arrayBuffer();
-    const pdfDoc = await PDFLib.PDFDocument.load(buf);
-    const form = pdfDoc.getForm();
-    const getVal = (name) => {
-      try { return form.getTextField(name).getText() || ""; } catch { return ""; }
-    };
+    const pdfDoc = await PDFDocument.load(buf);
+    const page = pdfDoc.getPages()[0];
+    const annots = page.node.lookup(PDFName.of("Annots"));
 
-    const imported = [];
-    for (let i = 0; i < 5; i++) {
-      const n = i + 1;
-      const r = {
-        active: false,
-        date: getVal(`r${n}_date`),
-        time: getVal(`r${n}_time`),
-        line: getVal(`r${n}_line`),
-        prevWoNo: getVal(`r${n}_prevWoNo`),
-        prevProd: getVal(`r${n}_prevProd`),
-        nextWoNo: getVal(`r${n}_nextWoNo`),
-        nextProd: getVal(`r${n}_nextProd`),
-        powderName: getVal(`r${n}_powderName`),
-        lotNo: getVal(`r${n}_lotNo`),
-        unitWt1: getVal(`r${n}_unitWt1`),
-        qty25kg: getVal(`r${n}_qty25kg`),
-        qtyBag: getVal(`r${n}_qtyBag`),
-        qtyBin: getVal(`r${n}_qtyBin`),
-        comp: getVal(`r${n}_comp`).replace(/\n/g, " ").replace(/\s+/g, " ").trim(),
-        compManual: false,
-        unitWt2: getVal(`r${n}_unitWt2`),
-        qtyAfter: getVal(`r${n}_qtyAfter`),
-        pfoLot: getVal(`r${n}_pfoLot`),
-        remarks: getVal(`r${n}_remarks`)
-      };
-      const hasAny = Object.entries(r).some(([k, v]) => k !== "active" && k !== "compManual" && String(v).trim() !== "");
-      r.active = hasAny || i === 0;
-      r.compManual = Boolean(r.comp);
-      imported.push(r);
+    const imported = [createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
+
+    if (annots && annots instanceof PDFArray) {
+      for (let i = 0; i < annots.size(); i++) {
+        const annot = annots.lookup(i);
+        if (!(annot instanceof PDFDict)) continue;
+        const subtype = annot.get(PDFName.of("Subtype"));
+        if (!subtype || subtype.toString() !== "/FreeText") continue;
+
+        const rectObj = annot.lookup(PDFName.of("Rect"));
+        const contentsObj = annot.lookup(PDFName.of("Contents"));
+        if (!rectObj || !(rectObj instanceof PDFArray) || !contentsObj) continue;
+
+        const rx1 = rectObj.get(0).asNumber();
+        const ry1 = rectObj.get(1).asNumber();
+        const rx2 = rectObj.get(2).asNumber();
+        const ry2 = rectObj.get(3).asNumber();
+        const cx = (rx1 + rx2) / 2;
+        const cyTopDown = PDF_PAGE_HEIGHT - (ry1 + ry2) / 2;
+
+        let text = "";
+        if (typeof contentsObj.decodeText === "function") {
+          text = contentsObj.decodeText();
+        } else {
+          text = contentsObj.toString().replace(/^\(|\)$/g, "");
+        }
+        text = text.trim();
+        if (!text) continue;
+
+        // Find matching row
+        const rowIdx = ROW_BOUNDS.findIndex(rb => cyTopDown >= rb.top - 2 && cyTopDown <= rb.bottom + 2);
+        if (rowIdx < 0) continue;
+
+        const row = imported[rowIdx];
+        row.active = true;
+        const rb = ROW_BOUNDS[rowIdx];
+
+        const inCol = (col) => cx >= col[0] - 2 && cx <= col[1] + 2;
+
+        if (inCol(COL_X.dtl)) {
+          if (cyTopDown < rb.timeTop - 4) row.date = text;
+          else if (cyTopDown < rb.lineTop - 4) row.time = text;
+          else row.line = /2/.test(text) ? "Line 2" : /1/.test(text) ? "Line 1" : text;
+        } else if (inCol(COL_X.prevWo)) {
+          const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          row.prevWoNo = lines[0] || "";
+          row.prevProd = lines.slice(1).join(" ");
+        } else if (inCol(COL_X.nextWo)) {
+          const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          row.nextWoNo = lines[0] || "";
+          row.nextProd = lines.slice(1).join(" ");
+        } else if (inCol(COL_X.powder)) {
+          row.powderName = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim();
+        } else if (inCol(COL_X.lotNo)) {
+          row.lotNo = text;
+        } else if (inCol(COL_X.unitWt1)) {
+          row.unitWt1 = text;
+        } else if (inCol(COL_X.qty25kg)) {
+          row.qty25kg = text;
+        } else if (inCol(COL_X.qtyBag)) {
+          row.qtyBag = text;
+        } else if (inCol(COL_X.qtyBin)) {
+          row.qtyBin = text;
+        } else if (inCol(COL_X.comp)) {
+          row.comp = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, " + ").trim();
+          row.compManual = true;
+        } else if (inCol(COL_X.unitWt2)) {
+          row.unitWt2 = text;
+        } else if (inCol(COL_X.qtyAfter)) {
+          row.qtyAfter = text;
+        } else if (inCol(COL_X.pfoLot)) {
+          row.pfoLot = text;
+        } else if (inCol(COL_X.remarks)) {
+          row.remarks = text.replace(/\r?\n/g, " ");
+        }
+      }
     }
 
-    rowsData = imported;
-    saveRowsData();
-    renderTable();
-    document.getElementById("fileNameInput").value = file.name.replace(/\.pdf$/i, "");
-    manualFilenameEdited = false;
-    showToast("Imported saved PDF values!", "success");
+    if (!imported.some(r => r.active)) {
+      imported[0] = createEmptyRow(true);
+      showToast("No Edge text annotations found in this PDF.", "error");
+    } else {
+      rowsData = imported;
+      saveRowsData();
+      renderTable();
+      document.getElementById("fileNameInput").value = file.name.replace(/\.pdf$/i, "");
+      manualFilenameEdited = false;
+      showToast("Imported Edge PDF entries!", "success");
+    }
   } catch (err) {
-    showToast("Could not import fields from this PDF: " + err.message, "error");
+    console.error(err);
+    showToast("Could not import PDF: " + err.message, "error");
   }
   e.target.value = "";
 };
@@ -1408,7 +1591,7 @@ document.getElementById("btnSaveSettings").onclick = () => {
     powderName: document.getElementById("setPowderName").value.trim(),
     lotNo: document.getElementById("setLotNo").value.trim(),
     unitWt: document.getElementById("setUnitWt").value.trim(),
-    fontSize: parseFloat(document.getElementById("setFontSize").value) || 9,
+    fontSize: parseFloat(document.getElementById("setFontSize").value) || 10,
     remarks: document.getElementById("setRemarks").value.trim(),
     textColor: document.getElementById("setTextColor").value
   };
@@ -1438,7 +1621,7 @@ document.getElementById("btnCopyConfig").onclick = async () => {
 // ============================================================
 // TOP CONTROLS & INIT
 // ============================================================
-document.getElementById("btnDownload").onclick = generateEditablePDF;
+document.getElementById("btnDownload").onclick = generateEdgePDF;
 document.getElementById("btnAutoName").onclick = () => {
   manualFilenameEdited = false;
   const auto = generateAutoFileName();
@@ -1463,7 +1646,6 @@ document.getElementById("btnReset").onclick = () => {
   showToast("Form reset.", "success");
 };
 
-// Theme toggle
 function initTheme() {
   const saved = localStorage.getItem(STORAGE_THEME_KEY) || "light";
   document.documentElement.setAttribute("data-theme", saved);

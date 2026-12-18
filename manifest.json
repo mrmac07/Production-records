@@ -1,7 +1,7 @@
 {
   "name": "Flush Out Record — ANBROS",
   "short_name": "Flush Out",
-  "description": "ANBROS INDUSTRIES(S) PTE LTD — ANBP/PROD/F008 Editable PDF Flush Out Record Builder",
+  "description": "ANBROS INDUSTRIES(S) PTE LTD — ANBP/PROD/F008 Edge-Editable PDF Flush Out Record Builder",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0F172A",
