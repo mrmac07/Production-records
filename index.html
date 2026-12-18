@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flush Out Record — ANBP/PROD/F008</title>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<meta name="theme-color" content="#0077D4" />
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #0077D4;
+    --accent-hover: #005fa8;
+    --danger: #dc2626;
+    --success: #059669;
+    --fill-color: #0077D4;
+    --shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+    --radius: 14px;
+  }
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --surface: #1e293b;
+    --surface-2: #0f172a;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 48px;
+  }
+
+  /* Top Bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand img { width: 34px; height: 34px; border-radius: 8px; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.2; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(5, 150, 105, 0.12);
+    color: var(--success);
+  }
+  .status-pill.warn {
+    background: rgba(217, 119, 6, 0.15);
+    color: #d97706;
+    cursor: pointer;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 8px 13px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+  }
+  .btn:hover { filter: brightness(0.96); transform: translateY(-1px); }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-hover); filter: none; }
+  .btn-danger {
+    color: var(--danger);
+    border-color: rgba(220, 38, 38, 0.35);
+    background: rgba(220, 38, 38, 0.06);
+  }
+  .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+
+  /* Main Container */
+  .container {
+    max-width: 1520px;
+    margin: 16px auto;
+    padding: 0 14px;
+  }
+
+  /* File Bar */
+  .filebar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .filebar label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .filename-wrap {
+    flex: 1;
+    min-width: 240px;
+    display: flex;
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 10px;
+  }
+  .filename-wrap input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 9px 4px;
+    outline: none;
+  }
+  .filename-wrap span { font-size: 13px; font-weight: 700; color: var(--muted); }
+
+  /* PDF-like Sheet Card */
+  .sheet-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .sheet-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface-2);
+  }
+  .sheet-header .meta { font-size: 12px; color: var(--muted); }
+  .sheet-header strong { color: var(--text); }
+  .hint-bar {
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .hint-bar kbd {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  /* Table Wrapper */
+  .table-scroll {
+    overflow-x: auto;
+    padding: 12px;
+  }
+  table.record-table {
+    width: 100%;
+    min-width: 1320px;
+    border-collapse: collapse;
+    table-layout: fixed;
+    background: #ffffff;
+    color: #000000;
+  }
+  [data-theme="dark"] table.record-table {
+    background: #162033;
+    color: #e2e8f0;
+  }
+  table.record-table th,
+  table.record-table td {
+    border: 1px solid #475569;
+    padding: 4px;
+    text-align: center;
+    vertical-align: middle;
+    font-size: 11px;
+  }
+  table.record-table thead th {
+    background: #e2e8f0;
+    color: #0f172a;
+    font-weight: 700;
+    line-height: 1.25;
+    padding: 5px 3px;
+  }
+  [data-theme="dark"] table.record-table thead th {
+    background: #1e293b;
+    color: #f1f5f9;
+    border-color: #475569;
+  }
+  table.record-table tr.row-inactive td {
+    opacity: 0.45;
+    background: rgba(148, 163, 184, 0.08);
+  }
+  table.record-table tr.row-inactive:hover td {
+    opacity: 0.85;
+  }
+
+  /* Row Controls Cell */
+  .row-ctrl {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .row-badge {
+    font-size: 11px;
+    font-weight: 800;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  tr.row-inactive .row-badge { background: #94a3b8; }
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+  }
+  .mini-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .mini-btn.clr:hover { background: var(--danger); border-color: var(--danger); }
+
+  /* Inputs inside table */
+  .cell-input, .cell-textarea {
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: rgba(0, 119, 212, 0.04);
+    color: var(--fill-color);
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    padding: 5px 3px;
+    outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  [data-theme="dark"] .cell-input,
+  [data-theme="dark"] .cell-textarea {
+    background: rgba(56, 189, 248, 0.08);
+  }
+  .cell-input:focus, .cell-textarea:focus {
+    border-color: var(--accent);
+    background: rgba(0, 119, 212, 0.11);
+    box-shadow: 0 0 0 2px rgba(0, 119, 212, 0.18);
+  }
+  .cell-input::placeholder, .cell-textarea::placeholder {
+    color: #94a3b8;
+    font-weight: 400;
+    font-size: 10px;
+  }
+  .cell-textarea {
+    resize: none;
+    line-height: 1.25;
+    overflow: hidden;
+  }
+
+  /* Stacked Date/Time/Line cell */
+  .dtl-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dtl-item {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    border-bottom: 1px dashed rgba(100, 116, 139, 0.35);
+    padding-bottom: 4px;
+  }
+  .dtl-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .dtl-lbl {
+    font-size: 9px;
+    font-weight: 700;
+    text-align: left;
+    color: var(--muted);
+    margin-bottom: 1px;
+  }
+
+  /* Bubble Line Selector (Line 1 / Line 2) */
+  .line-bubbles {
+    display: flex;
+    gap: 4px;
+    outline: none;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+  }
+  .line-bubbles:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0, 119, 212, 0.2);
+  }
+  .line-pill {
+    flex: 1;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 2px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .line-pill.active {
+    background: var(--fill-color);
+    border-color: var(--fill-color);
+    color: #fff;
+  }
+
+  /* Two-cell W/O stack */
+  .wo-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .wo-divider {
+    height: 1px;
+    background: rgba(148, 163, 184, 0.3);
+    margin: 0 6px;
+  }
+
+  /* Signature Placeholder */
+  .sig-blank {
+    font-size: 10px;
+    color: #94a3b8;
+    font-style: italic;
+    user-select: none;
+  }
+
+  /* Quick Remarks chip */
+  .quick-chip {
+    margin-top: 3px;
+    border: 1px dashed var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .quick-chip:hover { background: var(--accent); color: #fff; }
+
+  /* Modal (Settings) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(3px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+  }
+  .modal-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-head h2 { margin: 0; font-size: 16px; }
+  .modal-body {
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .field-grp { display: flex; flex-direction: column; gap: 4px; }
+  .field-grp.full { grid-column: 1 / -1; }
+  .field-grp label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .field-grp input, .field-grp textarea {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  .field-grp input:focus, .field-grp textarea:focus { border-color: var(--accent); }
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .swatch-btn {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .swatch-btn.selected { border-color: var(--text); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+  .modal-foot {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 200;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    background: #0f172a;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.25);
+    display: none;
+    max-width: 380px;
+  }
+  .toast.show { display: block; animation: fadeIn 0.2s ease; }
+  .toast.error { background: #dc2626; }
+  .toast.success { background: #059669; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <img src="./icon.svg" alt="Icon" />
+    <div>
+      <h1>Flush Out Record — Editable PDF</h1>
+      <small>ANBROS INDUSTRIES(S) PTE LTD &bull; ANBP/PROD/F008 (Issue 04)</small>
+    </div>
+  </div>
+
+  <div class="actions">
+    <span id="tplStatus" class="status-pill warn" title="Click to load FLUSH OUT RECORD.pdf manually">⏳ Loading template…</span>
+    <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
+    <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
+
+    <button class="btn" id="btnImportPdf" title="Reload a previously saved Flush Out Record PDF">📂 Import PDF</button>
+    <button class="btn" id="btnSettings">⚙️ Settings</button>
+    <button class="btn" id="btnTheme" title="Toggle Dark/Light Theme">🌓</button>
+    <button class="btn btn-danger" id="btnReset">🗑️ Reset</button>
+    <button class="btn btn-primary" id="btnDownload">⬇️ Download Editable PDF</button>
+  </div>
+</header>
+
+<main class="container">
+  <!-- File Naming Bar -->
+  <section class="filebar">
+    <label for="fileNameInput">PDF Filename</label>
+    <div class="filename-wrap">
+      <input type="text" id="fileNameInput" placeholder="Enter PFO number in table to auto-name…" />
+      <span>.pdf</span>
+    </div>
+    <button class="btn btn-sm" id="btnAutoName">✨ Auto-Name from PFO</button>
+  </section>
+
+  <!-- Main Table Card -->
+  <section class="sheet-card">
+    <div class="sheet-header">
+      <div class="meta">
+        <strong>Template:</strong> Exact <code>FLUSH OUT RECORD.pdf</code> &bull;
+        <strong>Signatures:</strong> Left blank for manual signing &bull;
+        <strong>Edge Editing:</strong> Only filled values remain editable
+      </div>
+      <div class="hint-bar">
+        <span><kbd>Enter</kbd> Next cell (auto-accepts defaults)</span>
+        <span>Line cell: press <kbd>1</kbd> or <kbd>2</kbd> + <kbd>Enter</kbd></span>
+        <span>Blank Qty locations &rarr; <strong>NA</strong></span>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="record-table">
+        <colgroup>
+          <col style="width: 48px;" />   <!-- Row Ctrl -->
+          <col style="width: 118px;" />  <!-- Date/Time/Line -->
+          <col style="width: 108px;" />  <!-- Prev W/O -->
+          <col style="width: 108px;" />  <!-- Next W/O -->
+          <col style="width: 82px;" />   <!-- Powder Name -->
+          <col style="width: 96px;" />   <!-- Lot No -->
+          <col style="width: 54px;" />   <!-- Unit Wt -->
+          <col style="width: 62px;" />   <!-- 25kg dumping -->
+          <col style="width: 56px;" />   <!-- Bulk Bag -->
+          <col style="width: 56px;" />   <!-- Bulk Bin -->
+          <col style="width: 96px;" />   <!-- Powder Comp -->
+          <col style="width: 54px;" />   <!-- After Unit Wt -->
+          <col style="width: 54px;" />   <!-- After Qty -->
+          <col style="width: 78px;" />   <!-- Signatures (Blank) -->
+          <col style="width: 96px;" />   <!-- PFO Lot No -->
+          <col style="width: 150px;" />  <!-- Remarks -->
+        </colgroup>
+        <thead>
+          <tr>
+            <th rowspan="3">#</th>
+            <th rowspan="3">Flush Out Date,<br>Time,<br>Line no.</th>
+            <th colspan="2">To Flush Out</th>
+            <th colspan="6">Powder Used For Flush Out</th>
+            <th colspan="6">After Flush Out</th>
+          </tr>
+          <tr>
+            <th rowspan="2">Previous<br>W/O</th>
+            <th rowspan="2">Next<br>W/O</th>
+            <th rowspan="2">Powder<br>Name</th>
+            <th rowspan="2">Lot No.</th>
+            <th rowspan="2">Unit<br>Wt<br>(kg)</th>
+            <th colspan="3">Qty (bag) used at each location</th>
+            <th rowspan="2">Powder<br>Composition</th>
+            <th rowspan="2">Unit<br>Wt<br>(kg)</th>
+            <th rowspan="2">Qty<br>(bag)</th>
+            <th rowspan="2">Signature<br><small>(Manual)</small></th>
+            <th rowspan="2">Lot No.<br>(PFO-xxxx)</th>
+            <th rowspan="2">Remarks</th>
+          </tr>
+          <tr>
+            <th>*25kg<br>dumping</th>
+            <th>*Bulk<br>Bag</th>
+            <th>*Bulk<br>Bin</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>⚙️ Default Settings (Saved Locally)</h2>
+      <button class="btn btn-sm" id="btnCloseSettings">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field-grp">
+        <label>W/O Prefix</label>
+        <input type="text" id="setWoPrefix" />
+      </div>
+      <div class="field-grp">
+        <label>PFO Prefix</label>
+        <input type="text" id="setPfoPrefix" />
+      </div>
+      <div class="field-grp">
+        <label>Default Powder Name</label>
+        <input type="text" id="setPowderName" />
+      </div>
+      <div class="field-grp">
+        <label>Default Powder Lot No.</label>
+        <input type="text" id="setLotNo" />
+      </div>
+      <div class="field-grp">
+        <label>Default Unit Wt (kg)</label>
+        <input type="text" id="setUnitWt" />
+      </div>
+      <div class="field-grp">
+        <label>PDF Text Font Size (pt)</label>
+        <input type="number" id="setFontSize" min="7" max="12" step="0.5" />
+      </div>
+      <div class="field-grp full">
+        <label>Default Remarks (Quick-Fill)</label>
+        <textarea id="setRemarks" rows="2"></textarea>
+      </div>
+      <div class="field-grp full">
+        <label>PDF Text Color (Blue)</label>
+        <div class="color-row">
+          <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
+          <button type="button" class="swatch-btn" data-color="#3F99DF" style="background:#3F99DF">#3F99DF (Soft Sky)</button>
+          <input type="color" id="setTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
+          <code id="setColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-sm" id="btnCopyConfig" title="Copy settings JSON to paste into index.html for GitHub">📋 Copy GitHub Config</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="btnResetDefaults">Restore Factory</button>
+        <button class="btn btn-primary" id="btnSaveSettings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// EDITABLE GITHUB DEFAULTS — You can edit these directly in GitHub!
+// ============================================================
+const DEFAULT_SETTINGS = {
+  woPrefix: "PRD26-0",
+  pfoPrefix: "PFO-",
+  powderName: "SWP",
+  lotNo: "A8453H",
+  unitWt: "25",
+  remarks: "Others, Keep in 5P. Reserved for micro test.",
+  textColor: "#0077D4",
+  fontSize: 9
+};
+
+const STORAGE_SETTINGS_KEY = "anbros_flushout_settings_v2";
+const STORAGE_DATA_KEY = "anbros_flushout_data_v2";
+const STORAGE_THEME_KEY = "anbros_flushout_theme_v2";
+const TEMPLATE_FILENAME = "./FLUSH OUT RECORD.pdf";
+
+// Exact coordinates extracted from FLUSH OUT RECORD.pdf (A4 Landscape: 841.92 x 595.32)
+// Format: top-down pdfplumber coordinates (x0, top, x1, bottom)
+const PDF_PAGE_HEIGHT = 595.32;
+const ROW_BOUNDS = [
+  { top: 166.4, bottom: 247.6, dateTop: 176.2, dateBot: 192.6, timeTop: 203.4, timeBot: 219.8, lineTop: 230.6, lineBot: 247.0 },
+  { top: 247.6, bottom: 329.4, dateTop: 257.8, dateBot: 274.3, timeTop: 285.0, timeBot: 301.6, lineTop: 312.3, lineBot: 328.8 },
+  { top: 329.4, bottom: 411.1, dateTop: 339.5, dateBot: 356.1, timeTop: 366.8, timeBot: 383.3, lineTop: 394.0, lineBot: 410.5 },
+  { top: 411.1, bottom: 492.8, dateTop: 421.2, dateBot: 437.8, timeTop: 448.5, timeBot: 465.0, lineTop: 475.8, lineBot: 492.2 },
+  { top: 492.8, bottom: 575.0, dateTop: 503.0, dateBot: 519.5, timeTop: 530.2, timeBot: 546.8, lineTop: 557.5, lineBot: 574.2 }
+];
+
+const COL_X = {
+  dtl:       [45.6, 120.2],
+  prevWo:    [121.6, 182.9],
+  nextWo:    [184.3, 245.4],
+  powder:    [246.8, 290.4],
+  lotNo:     [291.8, 355.0],
+  unitWt1:   [356.4, 380.7],
+  qty25kg:   [382.1, 415.0],
+  qtyBag:    [416.4, 439.1],
+  qtyBin:    [440.5, 463.4],
+  comp:      [464.8, 509.8],
+  unitWt2:   [511.2, 535.5],
+  qtyAfter:  [536.9, 561.2],
+  // Signatures intentionally skipped: 561.9 -> 696.5
+  pfoLot:    [697.2, 744.3],
+  remarks:   [745.7, 796.6]
+};
+
+let settings = loadSettings();
+let rowsData = loadRowsData();
+let templateBytes = null;
+let manualFilenameEdited = false;
+
+function getTodayStr() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function createEmptyRow(active = false) {
+  if (!active) {
+    return {
+      active: false,
+      date: "", time: "", line: "",
+      prevWoNo: "", prevProd: "",
+      nextWoNo: "", nextProd: "",
+      powderName: "", lotNo: "",
+      unitWt1: "", qty25kg: "", qtyBag: "", qtyBin: "",
+      comp: "", compManual: false,
+      unitWt2: "", qtyAfter: "",
+      pfoLot: "", remarks: ""
+    };
+  }
+  return {
+    active: true,
+    date: getTodayStr(),
+    time: "",
+    line: "",
+    prevWoNo: settings.woPrefix,
+    prevProd: "",
+    nextWoNo: settings.woPrefix,
+    nextProd: "",
+    powderName: settings.powderName,
+    lotNo: settings.lotNo,
+    unitWt1: settings.unitWt,
+    qty25kg: "",
+    qtyBag: "",
+    qtyBin: "",
+    comp: "",
+    compManual: false,
+    unitWt2: settings.unitWt,
+    qtyAfter: "",
+    pfoLot: settings.pfoPrefix,
+    remarks: ""
+  };
+}
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_SETTINGS_KEY) || "null");
+    return saved ? { ...DEFAULT_SETTINGS, ...saved } : { ...DEFAULT_SETTINGS };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+  applyFillColor();
+}
+
+function loadRowsData() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_DATA_KEY) || "null");
+    if (Array.isArray(saved) && saved.length === 5) return saved;
+  } catch {}
+  return [createEmptyRow(true), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
+}
+
+function saveRowsData() {
+  localStorage.setItem(STORAGE_DATA_KEY, JSON.stringify(rowsData));
+}
+
+function applyFillColor() {
+  document.documentElement.style.setProperty("--fill-color", settings.textColor || "#0077D4");
+}
+
+function showToast(msg, type = "") {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast show " + type;
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { el.className = "toast"; }, 3600);
+}
+
+// Smart Powder Composition builder: Powder Name + Previous W/O Product (deduplicated)
+function computeComposition(powderName, prevProd) {
+  const parts = [];
+  const addTokens = (str) => {
+    if (!str) return;
+    str.split("+").map(s => s.trim()).filter(Boolean).forEach(tok => {
+      if (!parts.some(p => p.toLowerCase() === tok.toLowerCase())) {
+        parts.push(tok);
+      }
+    });
+  };
+  addTokens(powderName);
+  addTokens(prevProd);
+  if (parts.length === 0) return "";
+  return parts.join(" + ");
+}
+
+function extractPfoNumbers() {
+  const nums = [];
+  rowsData.forEach(r => {
+    if (!r.active) return;
+    const raw = (r.pfoLot || "").trim();
+    if (!raw) return;
+    // Strip prefix like PFO- or PFO
+    const stripped = raw.replace(/^PFO[-\s]*/i, "").trim();
+    if (stripped.length > 0) {
+      nums.push(stripped);
+    }
+  });
+  return nums;
+}
+
+function generateAutoFileName() {
+  const nums = extractPfoNumbers();
+  if (nums.length === 0) return "";
+  if (nums.length === 1) return `FLUSH OUT RECORD - PFO-${nums[0]}`;
+  if (nums.length === 2) return `FLUSH OUT RECORD - PFO-${nums[0]} & ${nums[1]}`;
+  const first = nums[0];
+  const middle = nums.slice(1, -1).join(" , ");
+  const last = nums[nums.length - 1];
+  return `FLUSH OUT RECORD - PFO-${first} , ${middle} & ${last}`;
+}
+
+function updateAutoFileName(force = false) {
+  const input = document.getElementById("fileNameInput");
+  if (!manualFilenameEdited || force) {
+    const auto = generateAutoFileName();
+    if (auto || force) input.value = auto;
+  }
+}
+
+function activateRow(idx) {
+  if (!rowsData[idx].active) {
+    rowsData[idx] = createEmptyRow(true);
+    saveRowsData();
+    renderTable();
+  }
+}
+
+function clearRow(idx) {
+  rowsData[idx] = createEmptyRow(idx === 0);
+  saveRowsData();
+  renderTable();
+  updateAutoFileName();
+}
+
+function copyFromAbove(idx) {
+  if (idx <= 0) return;
+  const prev = rowsData[idx - 1];
+  if (!prev.active) {
+    showToast("Row " + idx + " is blank.", "error");
+    return;
+  }
+  const clone = { ...prev, active: true };
+  // Increment PFO number if numeric
+  const m = (prev.pfoLot || "").match(/^(.*?)(\d+)$/);
+  if (m) {
+    const nextNum = String(parseInt(m[2], 10) + 1).padStart(m[2].length, "0");
+    clone.pfoLot = m[1] + nextNum;
+  }
+  rowsData[idx] = clone;
+  saveRowsData();
+  renderTable();
+  updateAutoFileName();
+  showToast(`Copied Row ${idx} into Row ${idx + 1}`, "success");
+}
+
+// Focus order within each row
+const FIELD_ORDER = [
+  "date", "time", "line",
+  "prevWoNo", "prevProd",
+  "nextWoNo", "nextProd",
+  "powderName", "lotNo", "unitWt1",
+  "qty25kg", "qtyBag", "qtyBin",
+  "comp", "unitWt2", "qtyAfter",
+  "pfoLot", "remarks"
+];
+
+function focusField(rowIdx, fieldName) {
+  const sel = `[data-row="${rowIdx}"][data-field="${fieldName}"]`;
+  const el = document.querySelector(sel);
+  if (el) {
+    el.focus();
+    if (el.tagName === "INPUT" && el.type === "text") {
+      // Place cursor at end for prefixed fields, select all for numeric defaults
+      if (fieldName === "unitWt1" || fieldName === "unitWt2" || fieldName === "date") {
+        el.select();
+      } else {
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    }
+  }
+}
+
+function moveNextField(rowIdx, currentField) {
+  const pos = FIELD_ORDER.indexOf(currentField);
+  if (pos >= 0 && pos < FIELD_ORDER.length - 1) {
+    focusField(rowIdx, FIELD_ORDER[pos + 1]);
+  } else if (rowIdx < 4) {
+    // Move to next row's Date and activate it
+    if (!rowsData[rowIdx + 1].active) {
+      rowsData[rowIdx + 1] = createEmptyRow(true);
+      saveRowsData();
+      renderTable();
+    }
+    focusField(rowIdx + 1, "date");
+  }
+}
+
+function renderTable() {
+  const tbody = document.getElementById("tableBody");
+  tbody.innerHTML = "";
+
+  rowsData.forEach((r, idx) => {
+    const tr = document.createElement("tr");
+    if (!r.active) tr.className = "row-inactive";
+
+    tr.innerHTML = `
+      <td>
+        <div class="row-ctrl">
+          <span class="row-badge">${idx + 1}</span>
+          ${idx > 0 ? `<button type="button" class="mini-btn" data-act="copy" data-row="${idx}" title="Copy Row ${idx}">Copy</button>` : ""}
+          <button type="button" class="mini-btn clr" data-act="clear" data-row="${idx}" title="Clear Row ${idx + 1}">Clr</button>
+        </div>
+      </td>
+      <td>
+        <div class="dtl-stack">
+          <div class="dtl-item">
+            <span class="dtl-lbl">Date:</span>
+            <input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="DD/MM/YYYY" />
+          </div>
+          <div class="dtl-item">
+            <span class="dtl-lbl">Time:</span>
+            <input type="text" class="cell-input" data-row="${idx}" data-field="time" value="${esc(r.time)}" placeholder="e.g. 1.00pm" />
+          </div>
+          <div class="dtl-item">
+            <span class="dtl-lbl">Line:</span>
+            <div class="line-bubbles" tabindex="0" data-row="${idx}" data-field="line">
+              <button type="button" class="line-pill ${r.line === 'Line 1' ? 'active' : ''}" data-row="${idx}" data-line="Line 1">L1</button>
+              <button type="button" class="line-pill ${r.line === 'Line 2' ? 'active' : ''}" data-row="${idx}" data-line="Line 2">L2</button>
+            </div>
+          </div>
+        </div>
+      </td>
+      <td>
+        <div class="wo-stack">
+          <input type="text" class="cell-input" data-row="${idx}" data-field="prevWoNo" value="${esc(r.prevWoNo)}" placeholder="${esc(settings.woPrefix)}xxx" />
+          <div class="wo-divider"></div>
+          <input type="text" class="cell-input" data-row="${idx}" data-field="prevProd" value="${esc(r.prevProd)}" placeholder="Prod (SMP)" />
+        </div>
+      </td>
+      <td>
+        <div class="wo-stack">
+          <input type="text" class="cell-input" data-row="${idx}" data-field="nextWoNo" value="${esc(r.nextWoNo)}" placeholder="${esc(settings.woPrefix)}xxx" />
+          <div class="wo-divider"></div>
+          <input type="text" class="cell-input" data-row="${idx}" data-field="nextProd" value="${esc(r.nextProd)}" placeholder="Prod (MPF)" />
+        </div>
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="powderName" value="${esc(r.powderName)}" placeholder="${esc(settings.powderName)}" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${esc(settings.lotNo)}" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="unitWt1" value="${esc(r.unitWt1)}" placeholder="${esc(settings.unitWt)}" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="qty25kg" value="${esc(r.qty25kg)}" placeholder="NA" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="NA" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyBin" value="${esc(r.qtyBin)}" placeholder="NA" />
+      </td>
+      <td>
+        <textarea class="cell-textarea" rows="3" data-row="${idx}" data-field="comp" placeholder="Auto: Powder + Prev">${esc(r.comp)}</textarea>
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="unitWt2" value="${esc(r.unitWt2)}" placeholder="${esc(settings.unitWt)}" />
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="qtyAfter" value="${esc(r.qtyAfter)}" placeholder="04" />
+      </td>
+      <td>
+        <div class="sig-blank">Manual<br>Sign Later</div>
+      </td>
+      <td>
+        <input type="text" class="cell-input" data-row="${idx}" data-field="pfoLot" value="${esc(r.pfoLot)}" placeholder="${esc(settings.pfoPrefix)}xxxx" />
+      </td>
+      <td>
+        <textarea class="cell-textarea" rows="3" data-row="${idx}" data-field="remarks" placeholder="Remarks…">${esc(r.remarks)}</textarea>
+        <button type="button" class="quick-chip" data-act="quickRem" data-row="${idx}">+ Default Remarks</button>
+      </td>
+    `;
+
+    tbody.appendChild(tr);
+  });
+
+  bindTableEvents();
+}
+
+function esc(v) {
+  return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function bindTableEvents() {
+  // Row action buttons
+  document.querySelectorAll("[data-act='copy']").forEach(b => {
+    b.onclick = () => copyFromAbove(parseInt(b.dataset.row, 10));
+  });
+  document.querySelectorAll("[data-act='clear']").forEach(b => {
+    b.onclick = () => clearRow(parseInt(b.dataset.row, 10));
+  });
+  document.querySelectorAll("[data-act='quickRem']").forEach(b => {
+    b.onclick = () => {
+      const idx = parseInt(b.dataset.row, 10);
+      if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
+      rowsData[idx].remarks = settings.remarks;
+      saveRowsData();
+      renderTable();
+    };
+  });
+
+  // Line bubble clicks
+  document.querySelectorAll(".line-pill").forEach(btn => {
+    btn.onclick = () => {
+      const idx = parseInt(btn.dataset.row, 10);
+      if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
+      rowsData[idx].line = btn.dataset.line;
+      saveRowsData();
+      renderTable();
+      focusField(idx, "prevWoNo");
+    };
+  });
+
+  // Line bubble keyboard (1, 2, Enter)
+  document.querySelectorAll(".line-bubbles").forEach(box => {
+    box.addEventListener("keydown", (e) => {
+      const idx = parseInt(box.dataset.row, 10);
+      if (e.key === "1") {
+        e.preventDefault();
+        if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
+        rowsData[idx].line = "Line 1";
+        saveRowsData();
+        renderTable();
+        focusField(idx, "prevWoNo");
+      } else if (e.key === "2") {
+        e.preventDefault();
+        if (!rowsData[idx].active) rowsData[idx] = createEmptyRow(true);
+        rowsData[idx].line = "Line 2";
+        saveRowsData();
+        renderTable();
+        focusField(idx, "prevWoNo");
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        moveNextField(idx, "line");
+      }
+    });
+  });
+
+  // Inputs & Textareas
+  document.querySelectorAll(".cell-input, .cell-textarea").forEach(el => {
+    el.addEventListener("focus", () => {
+      const idx = parseInt(el.dataset.row, 10);
+      const field = el.dataset.field;
+      if (!rowsData[idx].active) {
+        rowsData[idx] = createEmptyRow(true);
+        saveRowsData();
+        renderTable();
+        focusField(idx, field);
+      }
+    });
+
+    el.addEventListener("input", () => {
+      const idx = parseInt(el.dataset.row, 10);
+      const field = el.dataset.field;
+      rowsData[idx].active = true;
+      rowsData[idx][field] = el.value;
+
+      if (field === "comp") {
+        rowsData[idx].compManual = el.value.trim().length > 0;
+      }
+      if (field === "prevProd" || field === "powderName") {
+        if (!rowsData[idx].compManual) {
+          const autoComp = computeComposition(rowsData[idx].powderName, rowsData[idx].prevProd);
+          rowsData[idx].comp = autoComp;
+          const compEl = document.querySelector(`[data-row="${idx}"][data-field="comp"]`);
+          if (compEl) compEl.value = autoComp;
+        }
+      }
+      if (field === "pfoLot") {
+        updateAutoFileName();
+      }
+      saveRowsData();
+    });
+
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        const idx = parseInt(el.dataset.row, 10);
+        const field = el.dataset.field;
+
+        // Auto-accept defaults if left empty on Enter
+        if (!el.value.trim()) {
+          if (field === "date") { el.value = getTodayStr(); rowsData[idx].date = el.value; }
+          if (field === "unitWt1") { el.value = settings.unitWt; rowsData[idx].unitWt1 = el.value; }
+          if (field === "unitWt2") { el.value = settings.unitWt; rowsData[idx].unitWt2 = el.value; }
+          if (field === "powderName") { el.value = settings.powderName; rowsData[idx].powderName = el.value; }
+          if (field === "lotNo") { el.value = settings.lotNo; rowsData[idx].lotNo = el.value; }
+          saveRowsData();
+        }
+        moveNextField(idx, field);
+      }
+    });
+  });
+}
+
+// ============================================================
+// TEMPLATE LOADING (Auto-fetch from GitHub folder + Manual fallback)
+// ============================================================
+async function autoLoadTemplate() {
+  const pill = document.getElementById("tplStatus");
+  try {
+    const res = await fetch(TEMPLATE_FILENAME);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const buf = await res.arrayBuffer();
+    templateBytes = new Uint8Array(buf);
+    pill.textContent = "✅ Template Ready";
+    pill.className = "status-pill";
+  } catch (err) {
+    pill.textContent = "⚠️ Select FLUSH OUT RECORD.pdf";
+    pill.className = "status-pill warn";
+  }
+}
+
+document.getElementById("tplStatus").onclick = () => {
+  document.getElementById("tplFileInput").click();
+};
+document.getElementById("tplFileInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  templateBytes = new Uint8Array(await file.arrayBuffer());
+  const pill = document.getElementById("tplStatus");
+  pill.textContent = "✅ " + file.name;
+  pill.className = "status-pill";
+  showToast("Template PDF loaded!", "success");
+};
+
+// ============================================================
+// PDF GENERATION (Exact Template + Edge-Editable Blue Centered AcroForm Fields)
+// ============================================================
+function hexToRgb01(hex) {
+  const clean = (hex || "#0077D4").replace("#", "");
+  const n = parseInt(clean.length === 3 ? clean.split("").map(c => c + c).join("") : clean, 16);
+  return {
+    r: ((n >> 16) & 255) / 255,
+    g: ((n >> 8) & 255) / 255,
+    b: (n & 255) / 255
+  };
+}
+
+async function generateEditablePDF() {
+  // Rule 5: Block download if no PFO number is entered
+  const pfoNums = extractPfoNumbers();
+  if (pfoNums.length === 0) {
+    showToast("Cannot download: Please enter at least one PFO number (e.g., PFO-2838) first.", "error");
+    return;
+  }
+
+  if (!templateBytes) {
+    showToast("Template PDF not loaded yet. Click the orange 'Select FLUSH OUT RECORD.pdf' button at top right.", "error");
+    document.getElementById("tplFileInput").click();
+    return;
+  }
+
+  try {
+    const { PDFDocument, StandardFonts, rgb, TextAlignment, PDFName, PDFBool } = PDFLib;
+    const pdfDoc = await PDFDocument.load(templateBytes);
+    const page = pdfDoc.getPages()[0];
+    const form = pdfDoc.getForm();
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+    const { r, g, b } = hexToRgb01(settings.textColor);
+    const textColor = rgb(r, g, b);
+    const baseFontSize = Number(settings.fontSize) || 9;
+
+    // Helper: place an Edge-editable centered blue AcroForm text field safely (no /DA crash!)
+    function addField(name, x0, top, x1, bottom, value, opts = {}) {
+      const tf = form.createTextField(name);
+      const isMultiline = Boolean(opts.multiline);
+      if (isMultiline) tf.enableMultiline();
+      tf.setAlignment(TextAlignment.Center);
+
+      const x = x0;
+      const width = Math.max(10, x1 - x0);
+      const y = PDF_PAGE_HEIGHT - bottom;
+      const height = Math.max(12, bottom - top);
+
+      // Attach to page FIRST so pdf-lib creates the /DA entry with our blue color & font
+      tf.addToPage(page, {
+        x, y, width, height,
+        textColor,
+        borderWidth: 0,
+        font
+      });
+
+      // Set font size AFTER addToPage (prevents "No /DA entry found" error)
+      tf.setFontSize(opts.fontSize || baseFontSize);
+
+      if (value !== undefined && value !== null && String(value).trim() !== "") {
+        tf.setText(String(value));
+      }
+    }
+
+    rowsData.forEach((row, idx) => {
+      const n = idx + 1;
+      const rb = ROW_BOUNDS[idx];
+      const active = row.active;
+
+      // For Qty locations on an active row: if blank, default to NA; unused rows stay 100% blank
+      const q25 = active ? ((row.qty25kg || "").trim() || "NA") : "";
+      const qBag = active ? ((row.qtyBag || "").trim() || "NA") : "";
+      const qBin = active ? ((row.qtyBin || "").trim() || "NA") : "";
+
+      // Date / Time / Line (placed cleanly below printed labels)
+      addField(`r${n}_date`, COL_X.dtl[0], rb.dateTop, COL_X.dtl[1], rb.dateBot, active ? row.date : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      addField(`r${n}_time`, COL_X.dtl[0], rb.timeTop, COL_X.dtl[1], rb.timeBot, active ? row.time : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      addField(`r${n}_line`, COL_X.dtl[0], rb.lineTop, COL_X.dtl[1], rb.lineBot, active ? row.line : "", { fontSize: Math.min(baseFontSize, 8.5) });
+
+      // Two stacked centered single-line fields in the vertical middle of Prev W/O and Next W/O
+      const midY = (rb.top + rb.bottom) / 2;
+      addField(`r${n}_prevWoNo`, COL_X.prevWo[0], midY - 15, COL_X.prevWo[1], midY, active ? row.prevWoNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      addField(`r${n}_prevProd`, COL_X.prevWo[0], midY, COL_X.prevWo[1], midY + 15, active ? row.prevProd : "", { fontSize: Math.min(baseFontSize, 8.5) });
+
+      addField(`r${n}_nextWoNo`, COL_X.nextWo[0], midY - 15, COL_X.nextWo[1], midY, active ? row.nextWoNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      addField(`r${n}_nextProd`, COL_X.nextWo[0], midY, COL_X.nextWo[1], midY + 15, active ? row.nextProd : "", { fontSize: Math.min(baseFontSize, 8.5) });
+
+      // Single-line vertically & horizontally centered cells
+      addField(`r${n}_powderName`, COL_X.powder[0], rb.top + 4, COL_X.powder[1], rb.bottom - 4, active ? row.powderName : "");
+      addField(`r${n}_lotNo`, COL_X.lotNo[0], rb.top + 4, COL_X.lotNo[1], rb.bottom - 4, active ? row.lotNo : "", { fontSize: Math.min(baseFontSize, 8.5) });
+      addField(`r${n}_unitWt1`, COL_X.unitWt1[0], rb.top + 4, COL_X.unitWt1[1], rb.bottom - 4, active ? row.unitWt1 : "");
+      addField(`r${n}_qty25kg`, COL_X.qty25kg[0], rb.top + 4, COL_X.qty25kg[1], rb.bottom - 4, q25);
+      addField(`r${n}_qtyBag`, COL_X.qtyBag[0], rb.top + 4, COL_X.qtyBag[1], rb.bottom - 4, qBag);
+      addField(`r${n}_qtyBin`, COL_X.qtyBin[0], rb.top + 4, COL_X.qtyBin[1], rb.bottom - 4, qBin);
+
+      // Powder Composition — compact multiline box centered in middle of cell
+      const compVal = active ? (row.comp || computeComposition(row.powderName, row.prevProd)) : "";
+      const compFormatted = compVal ? compVal.replace(/\s*\+\s*/g, "\n+\n") : "";
+      addField(`r${n}_comp`, COL_X.comp[0], midY - 22, COL_X.comp[1], midY + 22, compFormatted, { multiline: true, fontSize: Math.min(baseFontSize, 8.5) });
+
+      // After Flush Out Unit Wt & Qty
+      addField(`r${n}_unitWt2`, COL_X.unitWt2[0], rb.top + 4, COL_X.unitWt2[1], rb.bottom - 4, active ? row.unitWt2 : "");
+      addField(`r${n}_qtyAfter`, COL_X.qtyAfter[0], rb.top + 4, COL_X.qtyAfter[1], rb.bottom - 4, active ? row.qtyAfter : "");
+
+      // Signature columns intentionally omitted!
+
+      // PFO Lot No
+      addField(`r${n}_pfoLot`, COL_X.pfoLot[0], rb.top + 4, COL_X.pfoLot[1], rb.bottom - 4, active ? row.pfoLot : "", { fontSize: Math.min(baseFontSize, 8.5) });
+
+      // Remarks — centered multiline box in middle of cell
+      addField(`r${n}_remarks`, COL_X.remarks[0], midY - 28, COL_X.remarks[1], midY + 28, active ? row.remarks : "", { multiline: true, fontSize: Math.min(baseFontSize, 8) });
+    });
+
+    // Generate clean appearances & tell Edge/Acrobat to render editable fields properly
+    form.updateFieldAppearances(font);
+    form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
+
+    const outBytes = await pdfDoc.save();
+    const blob = new Blob([outBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+
+    let fileName = document.getElementById("fileNameInput").value.trim() || generateAutoFileName();
+    fileName = fileName.replace(/[\\/:*?"<>|]/g, "-").replace(/\.pdf$/i, "") + ".pdf";
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    showToast(`Downloaded ${fileName} (Editable in Edge)`, "success");
+  } catch (err) {
+    console.error(err);
+    showToast("Failed to generate PDF: " + err.message, "error");
+  }
+}
+
+// ============================================================
+// RE-IMPORT SAVED PDF BACK INTO FORM
+// ============================================================
+document.getElementById("btnImportPdf").onclick = () => document.getElementById("importPdfInput").click();
+document.getElementById("importPdfInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const pdfDoc = await PDFLib.PDFDocument.load(buf);
+    const form = pdfDoc.getForm();
+    const getVal = (name) => {
+      try { return form.getTextField(name).getText() || ""; } catch { return ""; }
+    };
+
+    const imported = [];
+    for (let i = 0; i < 5; i++) {
+      const n = i + 1;
+      const r = {
+        active: false,
+        date: getVal(`r${n}_date`),
+        time: getVal(`r${n}_time`),
+        line: getVal(`r${n}_line`),
+        prevWoNo: getVal(`r${n}_prevWoNo`),
+        prevProd: getVal(`r${n}_prevProd`),
+        nextWoNo: getVal(`r${n}_nextWoNo`),
+        nextProd: getVal(`r${n}_nextProd`),
+        powderName: getVal(`r${n}_powderName`),
+        lotNo: getVal(`r${n}_lotNo`),
+        unitWt1: getVal(`r${n}_unitWt1`),
+        qty25kg: getVal(`r${n}_qty25kg`),
+        qtyBag: getVal(`r${n}_qtyBag`),
+        qtyBin: getVal(`r${n}_qtyBin`),
+        comp: getVal(`r${n}_comp`).replace(/\n/g, " ").replace(/\s+/g, " ").trim(),
+        compManual: false,
+        unitWt2: getVal(`r${n}_unitWt2`),
+        qtyAfter: getVal(`r${n}_qtyAfter`),
+        pfoLot: getVal(`r${n}_pfoLot`),
+        remarks: getVal(`r${n}_remarks`)
+      };
+      const hasAny = Object.entries(r).some(([k, v]) => k !== "active" && k !== "compManual" && String(v).trim() !== "");
+      r.active = hasAny || i === 0;
+      r.compManual = Boolean(r.comp);
+      imported.push(r);
+    }
+
+    rowsData = imported;
+    saveRowsData();
+    renderTable();
+    document.getElementById("fileNameInput").value = file.name.replace(/\.pdf$/i, "");
+    manualFilenameEdited = false;
+    showToast("Imported saved PDF values!", "success");
+  } catch (err) {
+    showToast("Could not import fields from this PDF: " + err.message, "error");
+  }
+  e.target.value = "";
+};
+
+// ============================================================
+// SETTINGS MODAL
+// ============================================================
+function openSettings() {
+  document.getElementById("setWoPrefix").value = settings.woPrefix;
+  document.getElementById("setPfoPrefix").value = settings.pfoPrefix;
+  document.getElementById("setPowderName").value = settings.powderName;
+  document.getElementById("setLotNo").value = settings.lotNo;
+  document.getElementById("setUnitWt").value = settings.unitWt;
+  document.getElementById("setFontSize").value = settings.fontSize;
+  document.getElementById("setRemarks").value = settings.remarks;
+  setModalColor(settings.textColor);
+  document.getElementById("settingsModal").classList.add("open");
+}
+
+function setModalColor(hex) {
+  document.getElementById("setTextColor").value = hex;
+  document.getElementById("setColorHex").textContent = hex.toUpperCase();
+  document.querySelectorAll(".swatch-btn").forEach(b => {
+    b.classList.toggle("selected", b.dataset.color.toUpperCase() === hex.toUpperCase());
+  });
+}
+
+document.querySelectorAll(".swatch-btn").forEach(b => {
+  b.onclick = () => setModalColor(b.dataset.color);
+});
+document.getElementById("setTextColor").oninput = (e) => setModalColor(e.target.value);
+
+document.getElementById("btnSettings").onclick = openSettings;
+document.getElementById("btnCloseSettings").onclick = () => document.getElementById("settingsModal").classList.remove("open");
+document.getElementById("settingsModal").onclick = (e) => {
+  if (e.target.id === "settingsModal") e.target.classList.remove("open");
+};
+
+document.getElementById("btnSaveSettings").onclick = () => {
+  settings = {
+    woPrefix: document.getElementById("setWoPrefix").value.trim(),
+    pfoPrefix: document.getElementById("setPfoPrefix").value.trim(),
+    powderName: document.getElementById("setPowderName").value.trim(),
+    lotNo: document.getElementById("setLotNo").value.trim(),
+    unitWt: document.getElementById("setUnitWt").value.trim(),
+    fontSize: parseFloat(document.getElementById("setFontSize").value) || 9,
+    remarks: document.getElementById("setRemarks").value.trim(),
+    textColor: document.getElementById("setTextColor").value
+  };
+  saveSettings();
+  document.getElementById("settingsModal").classList.remove("open");
+  renderTable();
+  showToast("Settings saved!", "success");
+};
+
+document.getElementById("btnResetDefaults").onclick = () => {
+  settings = { ...DEFAULT_SETTINGS };
+  saveSettings();
+  openSettings();
+  showToast("Restored factory defaults.", "success");
+};
+
+document.getElementById("btnCopyConfig").onclick = async () => {
+  const snippet = "const DEFAULT_SETTINGS = " + JSON.stringify(settings, null, 2) + ";";
+  try {
+    await navigator.clipboard.writeText(snippet);
+    showToast("Copied GitHub config snippet to clipboard!", "success");
+  } catch {
+    showToast("Copy failed — check browser permissions.", "error");
+  }
+};
+
+// ============================================================
+// TOP CONTROLS & INIT
+// ============================================================
+document.getElementById("btnDownload").onclick = generateEditablePDF;
+document.getElementById("btnAutoName").onclick = () => {
+  manualFilenameEdited = false;
+  const auto = generateAutoFileName();
+  if (!auto) {
+    showToast("Enter at least one PFO number first to auto-name.", "error");
+  } else {
+    updateAutoFileName(true);
+    showToast("Filename updated!", "success");
+  }
+};
+document.getElementById("fileNameInput").addEventListener("input", () => {
+  manualFilenameEdited = true;
+});
+
+document.getElementById("btnReset").onclick = () => {
+  if (!confirm("Reset all 5 rows to blank (Row 1 with today's defaults)?")) return;
+  rowsData = [createEmptyRow(true), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false), createEmptyRow(false)];
+  manualFilenameEdited = false;
+  document.getElementById("fileNameInput").value = "";
+  saveRowsData();
+  renderTable();
+  showToast("Form reset.", "success");
+};
+
+// Theme toggle
+function initTheme() {
+  const saved = localStorage.getItem(STORAGE_THEME_KEY) || "light";
+  document.documentElement.setAttribute("data-theme", saved);
+}
+document.getElementById("btnTheme").onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", cur);
+  localStorage.setItem(STORAGE_THEME_KEY, cur);
+};
+
+// Boot
+initTheme();
+applyFillColor();
+renderTable();
+updateAutoFileName();
+autoLoadTemplate();
+</script>
+</body>
+</html>
