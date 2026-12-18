@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ANBROS — PFO & PCO Record Builder</title>
+<title>ANBROS — Production & QC Records Suite</title>
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
 <meta name="theme-color" content="#0077D4" />
@@ -12,283 +12,261 @@
 </head>
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <img src="./assets/icon.svg" alt="Icon" />
-    <div>
-      <h1 id="brandTitle">ANBROS Record Builder</h1>
-      <small id="brandSub">ANBROS INDUSTRIES(S) PTE LTD &bull; Flush Out (PFO) &amp; Change Over (PCO)</small>
-    </div>
-  </div>
-
-  <!-- Homepage Actions -->
-  <div class="actions" id="homeActions">
-    <select class="theme-select" title="Switch Theme" aria-label="Switch Theme">
-      <option value="light">☀️ Clean Light</option>
-      <option value="dark">🌙 Midnight Dark</option>
-      <option value="ocean">🌊 Ocean Blue</option>
-      <option value="emerald">🌿 Emerald Lab</option>
-      <option value="sand">🌅 Warm Sand</option>
-    </select>
-    <button class="btn" id="btnHomeSettings">⚙️ Settings</button>
-  </div>
-
-  <!-- Editor Actions -->
-  <div class="actions hidden" id="editorActions">
-    <button class="btn" id="btnHome" title="Back to PFO / PCO Homepage">🏠 Home</button>
-    <span id="tplStatus" class="status-pill warn" title="Click to load PDF template manually">⏳ Loading template…</span>
-    <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
-    <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
-
-    <button class="btn" id="btnImportPdf" title="Reload a previously saved PDF">📂 Import PDF</button>
-    <button class="btn" id="btnSettings">⚙️ Settings</button>
-    <select class="theme-select" title="Switch Theme" aria-label="Switch Theme">
-      <option value="light">☀️ Light</option>
-      <option value="dark">🌙 Dark</option>
-      <option value="ocean">🌊 Ocean</option>
-      <option value="emerald">🌿 Emerald</option>
-      <option value="sand">🌅 Sand</option>
-    </select>
-    <button class="btn btn-danger" id="btnReset">🗑️ Reset</button>
-    <button class="btn btn-primary" id="btnDownload">⬇️ Download PDF</button>
-  </div>
-</header>
-
-<!-- ==================== HOMEPAGE VIEW ==================== -->
-<section class="home-wrap" id="homeView">
-  <div class="home-hero">
-    <span class="eyebrow">ANBROS INDUSTRIES(S) PTE LTD</span>
-    <h2>Select Production Record</h2>
-    <p>Fill, auto-name, and download editable PDFs. Your work saves automatically on this device.</p>
-  </div>
-
-  <div class="home-grid">
-    <button type="button" class="form-card" id="cardPfo">
-      <div class="form-card-top">
-        <span class="form-tag">PFO</span>
-        <span class="doc-code">ANBP/PROD/F008</span>
-      </div>
-      <h3>Flush Out Record</h3>
-      <p>Weekly &amp; post-downtime line flushing record with auto-composition, PFO lot auto-naming, and micro test remarks.</p>
-      <div id="pfoDraftBadge" class="draft-badge empty">✨ Fresh blank form ready</div>
-      <div class="form-card-footer">
-        <span>Open Flush Out Record</span>
-        <span>&rarr;</span>
-      </div>
-    </button>
-
-    <button type="button" class="form-card" id="cardPco">
-      <div class="form-card-top">
-        <span class="form-tag pco">PCO</span>
-        <span class="doc-code">ANBP/PROD/F025</span>
-      </div>
-      <h3>Change Over Record</h3>
-      <p>Product category changeover record with auto-composition, PCO lot auto-naming, and next flush out remarks.</p>
-      <div id="pcoDraftBadge" class="draft-badge empty">✨ Fresh blank form ready</div>
-      <div class="form-card-footer">
-        <span>Open Change Over Record</span>
-        <span>&rarr;</span>
-      </div>
-    </button>
-  </div>
-</section>
-
-<!-- ==================== EDITOR VIEW ==================== -->
-<main class="container hidden" id="editorView">
-  <!-- File Naming Bar -->
-  <section class="filebar">
-    <label for="fileNameInput">PDF Filename</label>
-    <div class="filename-wrap">
-      <input type="text" id="fileNameInput" placeholder="Enter lot number in table to auto-name…" />
-      <span>.pdf</span>
-    </div>
-    <button class="btn btn-sm" id="btnAutoName">✨ Auto-Name</button>
-  </section>
-
-  <!-- Main Table Card -->
-  <section class="sheet-card">
-    <div class="sheet-header">
-      <div class="meta">
-        <strong>Auto-Save:</strong> Local storage enabled (safe on refresh) &bull;
-        <strong>Empty Rows:</strong> 100% Blank &bull;
-        <strong>Signatures:</strong> Manual
-      </div>
-      <div class="hint-bar">
-        <span><kbd>Enter</kbd> Next cell</span>
-        <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Smart navigate</span>
-        <span>Time: <kbd>a</kbd>/<kbd>p</kbd> or 24h (<code>13:00</code>)</span>
-        <span>Line: <kbd>1</kbd> or <kbd>2</kbd> &rarr; Prev W/O</span>
+<div class="app-shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <img src="./assets/icon.svg" alt="ANBROS" />
+      <div>
+        <strong>ANBROS Forms</strong>
+        <small>ANBROS INDUSTRIES(S)</small>
       </div>
     </div>
 
-    <div class="table-scroll">
-      <table class="record-table">
-        <colgroup>
-          <col style="width: 58px;" />   <!-- Row Ctrl -->
-          <col style="width: 136px;" />  <!-- Date/Time/Line -->
-          <col style="width: 108px;" />  <!-- Prev W/O -->
-          <col style="width: 108px;" />  <!-- Next W/O -->
-          <col style="width: 82px;" />   <!-- Powder Name -->
-          <col style="width: 96px;" />   <!-- Lot No -->
-          <col style="width: 52px;" />   <!-- Unit Wt -->
-          <col style="width: 60px;" />   <!-- 25kg dumping -->
-          <col style="width: 54px;" />   <!-- Bulk Bag -->
-          <col style="width: 54px;" />   <!-- Bulk Bin -->
-          <col style="width: 96px;" />   <!-- Powder Comp -->
-          <col style="width: 52px;" />   <!-- After Unit Wt -->
-          <col style="width: 52px;" />   <!-- After Qty -->
-          <col style="width: 74px;" />   <!-- Signatures (Blank) -->
-          <col style="width: 96px;" />   <!-- Lot No (PFO/PCO) -->
-          <col style="width: 160px;" />  <!-- Remarks -->
-        </colgroup>
-        <thead>
-          <tr>
-            <th rowspan="3">#</th>
-            <th rowspan="3" id="thCol1">Flush Out Date,<br>Time,<br>Line no.</th>
-            <th colspan="2" id="thGroup1">To Flush Out</th>
-            <th colspan="6" id="thGroup2">Powder Used For Flush Out</th>
-            <th colspan="6" id="thGroup3">After Flush Out</th>
-          </tr>
-          <tr>
-            <th rowspan="2">Previous<br>W/O</th>
-            <th rowspan="2">Next<br>W/O</th>
-            <th rowspan="2">Powder<br>Name</th>
-            <th rowspan="2">Lot No.</th>
-            <th rowspan="2">Unit<br>Wt<br>(kg)</th>
-            <th colspan="3">Qty (bag) used at each location</th>
-            <th rowspan="2">Powder<br>Composition</th>
-            <th rowspan="2">Unit<br>Wt<br>(kg)</th>
-            <th rowspan="2">Qty<br>(bag)</th>
-            <th rowspan="2" id="thSigCol">Signature<br><small>(Manual)</small></th>
-            <th rowspan="2" id="thLotCol">Lot No.<br>(PFO-xxxx)</th>
-            <th rowspan="2">Remarks</th>
-          </tr>
-          <tr>
-            <th>*25kg<br>dumping</th>
-            <th>*Bulk<br>Bag</th>
-            <th>*Bulk<br>Bin</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody"></tbody>
-      </table>
-    </div>
-  </section>
-</main>
+    <nav class="sidebar-nav">
+      <button type="button" class="nav-item active" id="navHome">🏠 <span>Home Dashboard</span></button>
+      <div class="nav-section-lbl">Production &amp; QC Forms</div>
+      <div id="sidebarFormsNav"></div>
+      <div class="nav-section-lbl">System</div>
+      <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin &amp; Settings</span></button>
+    </nav>
 
-<!-- ==================== RESUME / NEW MODAL ==================== -->
+    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD</div>
+  </aside>
+
+  <!-- MAIN COLUMN -->
+  <div class="main-col">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="icon-btn" id="btnToggleSidebar" title="Toggle Sidebar">☰</button>
+        <div class="topbar-title">
+          <h1 id="topbarTitle">Home</h1>
+          <small id="topbarSub">ANBROS INDUSTRIES(S) PTE LTD &bull; Production &amp; QC Records</small>
+        </div>
+      </div>
+
+      <!-- Home Top Actions -->
+      <div class="actions" id="homeActions">
+        <select class="theme-select" title="Theme">
+          <option value="light">☀️ Clean Light</option>
+          <option value="dark">🌙 Midnight Dark</option>
+          <option value="ocean">🌊 Ocean Blue</option>
+          <option value="emerald">🌿 Emerald Lab</option>
+          <option value="sand">🌅 Warm Sand</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="btnHomeAdmin">🔐 Admin</button>
+      </div>
+
+      <!-- Editor Top Actions -->
+      <div class="actions hidden" id="editorActions">
+        <button type="button" class="btn" id="btnHome">🏠 Home</button>
+        <span id="tplStatus" class="status-pill warn" title="Click to load PDF template manually">⏳ Loading…</span>
+        <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
+        <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
+
+        <button type="button" class="btn" id="btnImportPdf" title="Reload a saved PFO/PCO PDF">📂 Import PDF</button>
+        <button type="button" class="btn" id="btnPreview">👁️ Preview PDF</button>
+        <button type="button" class="btn" id="btnSettings">⚙️ Admin</button>
+        <select class="theme-select" title="Theme">
+          <option value="light">☀️ Light</option>
+          <option value="dark">🌙 Dark</option>
+          <option value="ocean">🌊 Ocean</option>
+          <option value="emerald">🌿 Emerald</option>
+          <option value="sand">🌅 Sand</option>
+        </select>
+        <button type="button" class="btn btn-danger" id="btnReset">🗑️ Reset</button>
+        <button type="button" class="btn btn-primary" id="btnDownload">⬇️ Download PDF</button>
+      </div>
+    </header>
+
+    <!-- HOMEPAGE DASHBOARD -->
+    <section class="home-wrap" id="homeView">
+      <div class="home-head">
+        <div>
+          <h2>Home</h2>
+          <p>Select a form below. Entered details save automatically on this device.</p>
+        </div>
+      </div>
+      <div class="tile-grid" id="tileGrid"></div>
+    </section>
+
+    <!-- EDITOR VIEW -->
+    <main class="editor-wrap hidden" id="editorView">
+      <section class="filebar">
+        <label for="fileNameInput">PDF Filename</label>
+        <div class="filename-wrap">
+          <input type="text" id="fileNameInput" placeholder="PDF filename…" />
+          <span>.pdf</span>
+        </div>
+        <button type="button" class="btn btn-sm" id="btnAutoName">✨ Auto-Name</button>
+      </section>
+      <div id="editorBody"></div>
+    </main>
+  </div>
+</div>
+
+<!-- RESUME / RESET MODAL -->
 <div class="modal-backdrop" id="resumeModal">
   <div class="modal modal-sm">
     <div class="modal-head">
       <h2 id="resumeModalTitle">Saved Draft Found</h2>
-      <button class="btn btn-sm" id="btnCloseResume">✕</button>
+      <button type="button" class="btn btn-sm" id="btnCloseResume">✕</button>
     </div>
     <div class="modal-body single">
       <div class="resume-summary" id="resumeSummary"></div>
       <div class="resume-actions">
-        <button class="btn btn-primary" id="btnResumeContinue">▶️ Continue Previous</button>
-        <button class="btn btn-danger" id="btnResumeNew">✨ Reset to New</button>
+        <button type="button" class="btn btn-primary" id="btnResumeContinue">▶️ Continue Previous</button>
+        <button type="button" class="btn btn-danger" id="btnResumeNew">✨ Reset to New</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- ==================== SETTINGS MODAL ==================== -->
-<div class="modal-backdrop" id="settingsModal">
+<!-- PDF PREVIEW MODAL -->
+<div class="modal-backdrop" id="previewModal">
+  <div class="modal modal-xl">
+    <div class="modal-head">
+      <h2 id="previewTitle">👁️ PDF Preview</h2>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btnPreviewDownload">⬇️ Download PDF</button>
+        <button type="button" class="btn btn-sm" id="btnClosePreview">✕ Close</button>
+      </div>
+    </div>
+    <iframe id="previewFrame" class="preview-frame" title="PDF Preview"></iframe>
+  </div>
+</div>
+
+<!-- ADMIN PASSWORD MODAL -->
+<div class="modal-backdrop" id="adminPassModal">
+  <div class="modal modal-sm">
+    <div class="modal-head">
+      <h2>🔐 Admin Login</h2>
+      <button type="button" class="btn btn-sm" id="btnClosePass">✕</button>
+    </div>
+    <div class="modal-body single">
+      <div class="field-grp">
+        <label>Enter Admin Password</label>
+        <input type="password" id="adminPassInput" placeholder="Password…" />
+      </div>
+      <button type="button" class="btn btn-primary" id="btnVerifyPass" style="justify-content:center;">Unlock Admin Panel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN & GLOBAL SETTINGS MODAL -->
+<div class="modal-backdrop" id="adminModal">
   <div class="modal">
     <div class="modal-head">
-      <h2>⚙️ Default Settings (Saved Locally)</h2>
-      <button class="btn btn-sm" id="btnCloseSettings">✕</button>
+      <h2>🔐 Admin Panel &amp; Global Settings</h2>
+      <button type="button" class="btn btn-sm" id="btnCloseAdmin">✕</button>
     </div>
 
     <div class="modal-tabs">
-      <button type="button" class="tab-btn active" data-tab="pfo">PFO Defaults</button>
-      <button type="button" class="tab-btn" data-tab="pco">PCO Defaults</button>
-      <button type="button" class="tab-btn" data-tab="shared">PDF &amp; Shared</button>
+      <button type="button" class="tab-btn active" data-tab="order">🗂️ Form Order</button>
+      <button type="button" class="tab-btn" data-tab="staff">👥 Staff &amp; Chips</button>
+      <button type="button" class="tab-btn" data-tab="pfo">PFO</button>
+      <button type="button" class="tab-btn" data-tab="pco">PCO</button>
+      <button type="button" class="tab-btn" data-tab="shared">🎨 PDF &amp; Shared</button>
+      <button type="button" class="tab-btn" data-tab="github">🚀 GitHub Sync</button>
     </div>
 
-    <!-- PFO Tab -->
-    <div class="modal-body" id="tabPfo">
-      <div class="field-grp">
-        <label>W/O Prefix</label>
-        <input type="text" id="pfoWoPrefix" />
+    <div class="modal-scroll">
+      <!-- Form Order Tab -->
+      <div class="modal-body single" id="admTab_order">
+        <small style="color:var(--muted);">Reorder how forms appear on the Homepage and Sidebar. Push to GitHub to update for all users.</small>
+        <div class="order-list" id="adminOrderList"></div>
       </div>
-      <div class="field-grp">
-        <label>PFO Prefix</label>
-        <input type="text" id="pfoLotPrefix" />
-      </div>
-      <div class="field-grp">
-        <label>Default Powder Name</label>
-        <input type="text" id="pfoPowderName" />
-      </div>
-      <div class="field-grp">
-        <label>Default Powder Lot No.</label>
-        <input type="text" id="pfoLotNo" />
-      </div>
-      <div class="field-grp">
-        <label>Default Unit Wt (kg)</label>
-        <input type="text" id="pfoUnitWt" />
-      </div>
-      <div class="field-grp full">
-        <label>PFO Default Remarks (Auto-Filled)</label>
-        <textarea id="pfoRemarks" rows="2"></textarea>
-      </div>
-    </div>
 
-    <!-- PCO Tab -->
-    <div class="modal-body hidden" id="tabPco">
-      <div class="field-grp">
-        <label>W/O Prefix</label>
-        <input type="text" id="pcoWoPrefix" />
+      <!-- Staff & Chips Tab -->
+      <div class="modal-body hidden" id="admTab_staff">
+        <div class="field-grp full">
+          <label>Production Supervisors (comma-separated)</label>
+          <input type="text" id="admSup" />
+        </div>
+        <div class="field-grp full">
+          <label>QC Staff (comma-separated)</label>
+          <input type="text" id="admQc" />
+        </div>
+        <div class="field-grp full">
+          <label>Batching Leaders (comma-separated)</label>
+          <input type="text" id="admLeaders" />
+        </div>
+        <div class="field-grp full">
+          <label>Locations Quick Chips (comma-separated)</label>
+          <input type="text" id="admLocations" />
+        </div>
+        <div class="field-grp full">
+          <label>Rejected Raw Material — Quick Action Chips (one per line)</label>
+          <textarea id="admRmActions" rows="4"></textarea>
+        </div>
       </div>
-      <div class="field-grp">
-        <label>PCO Prefix</label>
-        <input type="text" id="pcoLotPrefix" />
-      </div>
-      <div class="field-grp">
-        <label>Default Powder Name</label>
-        <input type="text" id="pcoPowderName" />
-      </div>
-      <div class="field-grp">
-        <label>Default Powder Lot No.</label>
-        <input type="text" id="pcoLotNo" />
-      </div>
-      <div class="field-grp">
-        <label>Default Unit Wt (kg)</label>
-        <input type="text" id="pcoUnitWt" />
-      </div>
-      <div class="field-grp full">
-        <label>PCO Default Remarks (Auto-Filled)</label>
-        <textarea id="pcoRemarks" rows="2"></textarea>
-      </div>
-    </div>
 
-    <!-- Shared Tab -->
-    <div class="modal-body hidden" id="tabShared">
-      <div class="field-grp">
-        <label>PDF Text Font Size (pt)</label>
-        <input type="number" id="setFontSize" min="7" max="12" step="0.5" />
+      <!-- PFO Tab -->
+      <div class="modal-body hidden" id="admTab_pfo">
+        <div class="field-grp"><label>W/O Prefix</label><input type="text" id="pfoWoPrefix" /></div>
+        <div class="field-grp"><label>PFO Prefix</label><input type="text" id="pfoLotPrefix" /></div>
+        <div class="field-grp"><label>Default Powder Name</label><input type="text" id="pfoPowderName" /></div>
+        <div class="field-grp"><label>Default Lot No.</label><input type="text" id="pfoLotNo" /></div>
+        <div class="field-grp"><label>Default Unit Wt (kg)</label><input type="text" id="pfoUnitWt" /></div>
+        <div class="field-grp full"><label>PFO Default Remarks</label><textarea id="pfoRemarks" rows="2"></textarea></div>
       </div>
-      <div class="field-grp full">
-        <label>Omit Prefixes in Powder Composition (comma-separated)</label>
-        <input type="text" id="setIgnorePrefixes" placeholder="e.g. GL" />
-        <small>Stays visible in Previous/Next W/O (e.g. <code>GL-WPC</code>, <code>GL SMP</code>), omitted from Powder Composition.</small>
+
+      <!-- PCO Tab -->
+      <div class="modal-body hidden" id="admTab_pco">
+        <div class="field-grp"><label>W/O Prefix</label><input type="text" id="pcoWoPrefix" /></div>
+        <div class="field-grp"><label>PCO Prefix</label><input type="text" id="pcoLotPrefix" /></div>
+        <div class="field-grp"><label>Default Powder Name</label><input type="text" id="pcoPowderName" /></div>
+        <div class="field-grp"><label>Default Lot No.</label><input type="text" id="pcoLotNo" /></div>
+        <div class="field-grp"><label>Default Unit Wt (kg)</label><input type="text" id="pcoUnitWt" /></div>
+        <div class="field-grp full"><label>PCO Default Remarks</label><textarea id="pcoRemarks" rows="2"></textarea></div>
       </div>
-      <div class="field-grp full">
-        <label>PDF Text Color (Blue)</label>
-        <div class="color-row">
-          <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
-          <button type="button" class="swatch-btn" data-color="#3F99DF" style="background:#3F99DF">#3F99DF (Soft Sky)</button>
-          <input type="color" id="setTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
-          <code id="setColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
+
+      <!-- Shared Tab -->
+      <div class="modal-body hidden" id="admTab_shared">
+        <div class="field-grp"><label>Default W/O Prefix (Other Forms)</label><input type="text" id="setSharedWo" /></div>
+        <div class="field-grp"><label>PDF Text Font Size (pt)</label><input type="number" id="setFontSize" min="7" max="12" step="0.5" /></div>
+        <div class="field-grp full">
+          <label>Omit Prefixes in PFO/PCO Composition (comma-separated)</label>
+          <input type="text" id="setIgnorePrefixes" />
+        </div>
+        <div class="field-grp full">
+          <label>PDF Ink Color</label>
+          <div class="color-row">
+            <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
+            <button type="button" class="swatch-btn" data-color="#3F99DF" style="background:#3F99DF">#3F99DF (Soft Sky)</button>
+            <input type="color" id="setTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
+            <code id="setColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
+          </div>
+        </div>
+      </div>
+
+      <!-- GitHub Sync Tab -->
+      <div class="modal-body hidden" id="admTab_github">
+        <div class="field-grp full">
+          <small style="color:var(--muted);">
+            Configure once to push global changes directly to <code>config/settings.json</code> in your GitHub repo. Your token stays strictly in this browser.
+          </small>
+        </div>
+        <div class="field-grp full">
+          <label>GitHub Owner / Repository</label>
+          <input type="text" id="ghRepo" placeholder="e.g. happievip/anbros-records" />
+        </div>
+        <div class="field-grp">
+          <label>Branch</label>
+          <input type="text" id="ghBranch" placeholder="main" />
+        </div>
+        <div class="field-grp full">
+          <label>GitHub Fine-Grained Personal Access Token (Contents: Read &amp; Write)</label>
+          <input type="password" id="ghToken" placeholder="github_pat_…" />
         </div>
       </div>
     </div>
 
     <div class="modal-foot">
-      <button class="btn btn-sm" id="btnCopyConfig" title="Copy settings JSON to paste into js/config.js on GitHub">📋 Copy GitHub Config</button>
-      <div style="display:flex;gap:8px;">
-        <button class="btn" id="btnResetDefaults">Restore Factory</button>
-        <button class="btn btn-primary" id="btnSaveSettings">Save Settings</button>
+      <button type="button" class="btn btn-sm" id="btnCopySettingsJson">📋 Copy settings.json</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn" id="btnSaveLocal">Save Locally</button>
+        <button type="button" class="btn btn-success" id="btnPushGitHub">🚀 Save &amp; Push to GitHub</button>
       </div>
     </div>
   </div>
@@ -296,7 +274,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./js/config.js"></script>
+<script src="./js/forms-config.js"></script>
+<script src="./js/pdf-engine.js"></script>
 <script src="./js/app.js"></script>
 </body>
 </html>

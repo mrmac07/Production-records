@@ -1,10 +1,10 @@
 {
-  "name": "ANBROS PFO & PCO Record Builder",
-  "short_name": "PFO / PCO",
-  "description": "ANBROS INDUSTRIES(S) PTE LTD — Flush Out (ANBP/PROD/F008) & Change Over (ANBP/PROD/F025) Editable PDF Builder",
+  "name": "ANBROS Production Records Suite",
+  "short_name": "ANBROS Forms",
+  "description": "ANBROS INDUSTRIES(S) PTE LTD \u2014 7 Editable Production & QC PDF Record Builders",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#0F172A",
+  "background_color": "#1E293B",
   "theme_color": "#0077D4",
   "icons": [
     {

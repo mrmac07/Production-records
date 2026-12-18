@@ -1,27 +1,37 @@
-# ANBROS PFO & PCO Record Builder
+# ANBROS Production Records Suite
 
-Web app for filling **Flush Out Record (ANBP/PROD/F008)** and **Change Over Record (ANBP/PROD/F025)** PDFs with native Microsoft Edge click-to-edit text annotations.
+Web app for filling, previewing, and downloading 7 editable **ANBROS INDUSTRIES(S) PTE LTD** production & QC PDF forms with native Microsoft Edge click-to-edit text annotations and global Admin GitHub Sync.
 
-## Folder Structure (Easy Future Updates)
+## Included Forms (Default Order)
+1. **PFO** — Flush Out Record (`ANBP/PROD/F008`)
+2. **PCO** — Change Over Record (`ANBP/PROD/F025`)
+3. **Raw Material Balance** — Production Raw Material Balance Record (`ANBP/PROD/F015`)
+4. **Rejected Raw Material** — On Hold / Rejected Raw Material / Packaging Material Record (`ANBP/PROD/F018`)
+5. **Batch Record (Line 1)** — Production Batch Record Line 1 (`ANBP/PROD/F027`) — includes multi-page Batch Record Number range (e.g., 1 to 20) & Pre-weighing tick mark
+6. **Rejected Finished Product** — On Hold / Rejected Finished Product Record (`ANBP/PROD/F016`)
+7. **Overtails** — Overtails Record (`ANBP/PROD/F019`)
+
+## Folder Structure
 ```
-├── index.html          # Main app page (Homepage + Editor + Modals)
-├── manifest.json       # PWA install manifest
-├── assets/
-│   └── icon.svg        # App icon
-├── css/
-│   └── styles.css      # UI styles & 5 color themes
+├── index.html
+├── manifest.json
+├── assets/icon.svg
+├── config/settings.json      # Global settings (auto-updated by Admin GitHub Push)
+├── css/styles.css
 ├── js/
-│   ├── config.js       # Editable defaults & exact PDF cell coordinates
-│   └── app.js          # App logic, PDF export & PDF re-import
-└── templates/
-    ├── FLUSH OUT RECORD.pdf
-    └── CHANGE OVER RECORD.pdf
+│   ├── forms-config.js       # Exact PDF coordinates & form metadata
+│   ├── pdf-engine.js         # Native Edge PDF generator, Preview & Import
+│   └── app.js                # Dashboard, Editor, Admin Panel & Local Persistence
+└── templates/                # All 7 original PDF templates
 ```
 
-## Updating Templates or Defaults Later
-1. **Updated PDF Form:** Replace `templates/FLUSH OUT RECORD.pdf` or `templates/CHANGE OVER RECORD.pdf` in GitHub. If row/column positions changed, adjust `ROW_BOUNDS` or `COL_X` in `js/config.js`.
-2. **Updated Default Values:** Edit values inside **⚙️ Settings**, click **📋 Copy GitHub Config**, and paste it into `DEFAULT_SETTINGS` at the top of `js/config.js`.
+## How to Host on GitHub Pages
+1. Extract this ZIP completely first.
+2. Open your GitHub repository → **Add file → Upload files** → drag & drop all files and folders (`index.html`, `manifest.json`, `assets/`, `config/`, `css/`, `js/`, `templates/`) together so subfolder structure is preserved.
+3. Enable **Settings → Pages → Deploy from branch (`main` / root)**.
 
-## Hosting on GitHub Pages
-1. Upload all files and folders to the root of your GitHub repository.
-2. Go to **Settings → Pages → Deploy from branch (`main` / root)**.
+## How to Use Admin Global Sync (Option A)
+1. Click the **Admin** button on the Homepage and enter password: `Mohan`.
+2. Enter your GitHub **Owner/Repo** (e.g., `happievip/anbros-records`), **Branch** (`main`), and a **Fine-Grained Personal Access Token** (with `Contents: Read and write` permission on this repo). Your token stays only in your own browser.
+3. Edit prefixes, staff lists, quick chips, or form order, then click **🚀 Save & Push to GitHub**.
+4. GitHub Pages updates `config/settings.json`, and every user automatically receives the new defaults on their next open or refresh.

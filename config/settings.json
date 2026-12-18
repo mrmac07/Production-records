@@ -1,0 +1,61 @@
+{
+  "configVersion": 1,
+  "formOrder": [
+    "pfo",
+    "pco",
+    "rm_balance",
+    "rm_reject",
+    "batch_l1",
+    "fg_reject",
+    "overtails"
+  ],
+  "staff": {
+    "supervisors": [
+      "Anson",
+      "Chi Hui",
+      "Balaji"
+    ],
+    "qc": [
+      "Mohanraj",
+      "Kishore",
+      "Hana"
+    ],
+    "batchingLeaders": [
+      "Arjun",
+      "Naveen"
+    ]
+  },
+  "chips": {
+    "rmRejectActions": [
+      "Unfit, dispose immediately with management's approval",
+      "Unfit, sell to third party.",
+      "Torn, keep in 5PW"
+    ],
+    "locations": [
+      "5P",
+      "5PW"
+    ]
+  },
+  "pfo": {
+    "woPrefix": "PRD26-0",
+    "lotPrefix": "PFO-",
+    "powderName": "SWP",
+    "lotNo": "A8453H",
+    "unitWt": "25",
+    "remarks": "Others, Keep in 5P. Reserved for micro test."
+  },
+  "pco": {
+    "woPrefix": "PRD26-0",
+    "lotPrefix": "PCO-",
+    "powderName": "SWP",
+    "lotNo": "A8453H",
+    "unitWt": "25",
+    "remarks": "Others, Keep in 5P. Reserved for next flush out."
+  },
+  "shared": {
+    "woPrefix": "PRD26-0",
+    "ignorePrefixes": "GL",
+    "textColor": "#0077D4",
+    "fontSize": 10
+  }
+}
