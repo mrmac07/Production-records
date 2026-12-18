@@ -1,5 +1,5 @@
 {
-  "configVersion": 1,
+  "configVersion": 2,
   "formOrder": [
     "pfo",
     "pco",
@@ -32,8 +32,7 @@
       "Torn, keep in 5PW"
     ],
     "locations": [
-      "5P",
-      "5PW"
+      "5P"
     ]
   },
   "pfo": {
@@ -55,7 +54,7 @@
   "shared": {
     "woPrefix": "PRD26-0",
     "ignorePrefixes": "GL",
-    "textColor": "#0077D4",
-    "fontSize": 10
+    "fontSize": 10,
+    "textColor": "#0077d4"
   }
 }
