@@ -32,7 +32,8 @@
       "Torn, keep in 5PW"
     ],
     "locations": [
-      "5P"
+      "5P",
+      "5PW"
     ]
   },
   "pfo": {
@@ -51,10 +52,47 @@
     "unitWt": "25",
     "remarks": "Others, Keep in 5P. Reserved for next flush out."
   },
+  "fontSizes": {
+    "pfo": 10,
+    "pco": 10,
+    "rm_balance": 9,
+    "rm_reject": 8.5,
+    "batch_l1": 9,
+    "fg_reject": 9,
+    "overtails": 9
+  },
+  "placeholders": {
+    "pfo_time": "10:15 pm",
+    "pfo_prevProd": "GL-WPC",
+    "pfo_nextProd": "GL SMP",
+    "rmBal_date": "DD-MM-YYYY",
+    "rmBal_wo": "PRD26-0858",
+    "rmBal_product": "e.g. GL-MPF",
+    "rmBal_material": "Raw material name",
+    "rmBal_good": "e.g. 08 -> 08 Bags",
+    "rmRej_date": "DD.MM.YYYY",
+    "rmRej_wo": "PRD26-0846",
+    "rmRej_po": "e.g. 00527B1",
+    "rmRej_product": "e.g. WHOLE MILK POWDER",
+    "rmRej_reg": "Optional",
+    "batch_date": "e.g. /12/2026 or blank",
+    "batch_wo": "PRD26-0858",
+    "batch_product": "e.g. Plain Bag GL MPF",
+    "batch_code": "e.g. REG12108B",
+    "batch_lot": "Lot No(s)",
+    "batch_desc": "Raw material description",
+    "fgRej_date": "DD.MM.YYYY",
+    "fgRej_wo": "PRD26-0359",
+    "fgRej_product": "e.g. AMPEC STOCKFOOD",
+    "fgRej_lot": "e.g. REG11621B019",
+    "over_wo": "PRD26-0475",
+    "over_product": "e.g. GoldLeaf SMP",
+    "over_lot": "PSO-1179"
+  },
   "shared": {
     "woPrefix": "PRD26-0",
     "ignorePrefixes": "GL",
-    "fontSize": 10,
-    "textColor": "#0077d4"
+    "textColor": "#0077D4",
+    "batchMinDigits": 2
   }
 }

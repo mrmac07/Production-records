@@ -1,8 +1,8 @@
 // ============================================================
-// ANBROS Production Records Suite — All 7 Forms & Exact Coordinates
+// ANBROS Production Records Suite (v2) — All 7 Forms & Exact Coordinates
 // ============================================================
 const FALLBACK_SETTINGS = {
-  configVersion: 1,
+  configVersion: 2,
   formOrder: ["pfo", "pco", "rm_balance", "rm_reject", "batch_l1", "fg_reject", "overtails"],
   staff: {
     supervisors: ["Anson", "Chi Hui", "Balaji"],
@@ -33,13 +33,79 @@ const FALLBACK_SETTINGS = {
     unitWt: "25",
     remarks: "Others, Keep in 5P. Reserved for next flush out."
   },
+  fontSizes: {
+    pfo: 10,
+    pco: 10,
+    rm_balance: 9,
+    rm_reject: 8.5,
+    batch_l1: 9,
+    fg_reject: 9,
+    overtails: 9
+  },
+  placeholders: {
+    pfo_time: "10:15 pm",
+    pfo_prevProd: "GL-WPC",
+    pfo_nextProd: "GL SMP",
+    rmBal_date: "DD-MM-YYYY",
+    rmBal_wo: "PRD26-0858",
+    rmBal_product: "e.g. GL-MPF",
+    rmBal_material: "Raw material name",
+    rmBal_good: "e.g. 08 -> 08 Bags",
+    rmRej_date: "DD.MM.YYYY",
+    rmRej_wo: "PRD26-0846",
+    rmRej_po: "e.g. 00527B1",
+    rmRej_product: "e.g. WHOLE MILK POWDER",
+    rmRej_reg: "Optional",
+    batch_date: "e.g. /12/2026 or blank",
+    batch_wo: "PRD26-0858",
+    batch_product: "e.g. Plain Bag GL MPF",
+    batch_code: "e.g. REG12108B",
+    batch_lot: "Lot No(s)",
+    batch_desc: "Raw material description",
+    fgRej_date: "DD.MM.YYYY",
+    fgRej_wo: "PRD26-0359",
+    fgRej_product: "e.g. AMPEC STOCKFOOD",
+    fgRej_lot: "e.g. REG11621B019",
+    over_wo: "PRD26-0475",
+    over_product: "e.g. GoldLeaf SMP",
+    over_lot: "PSO-1179"
+  },
   shared: {
     woPrefix: "PRD26-0",
     ignorePrefixes: "GL",
     textColor: "#0077D4",
-    fontSize: 10
+    batchMinDigits: 2
   }
 };
+
+const PLACEHOLDER_LABELS = [
+  ["pfo_time", "PFO / PCO — Time Guide"],
+  ["pfo_prevProd", "PFO / PCO — Prev W/O Product Guide"],
+  ["pfo_nextProd", "PFO / PCO — Next W/O Product Guide"],
+  ["rmBal_date", "RM Balance — Record Date Guide"],
+  ["rmBal_wo", "RM Balance — Work Order Guide"],
+  ["rmBal_product", "RM Balance — Finished Product Guide"],
+  ["rmBal_material", "RM Balance — Raw Material Guide"],
+  ["rmBal_good", "RM Balance — Good Qty Guide"],
+  ["rmRej_date", "RM Reject — Date Guide"],
+  ["rmRej_wo", "RM Reject — Work Order Guide"],
+  ["rmRej_po", "RM Reject — PO No. Guide"],
+  ["rmRej_product", "RM Reject — Finished Product Guide"],
+  ["rmRej_reg", "RM Reject — REG No. Guide"],
+  ["batch_date", "Batch L1 — Batching Date Guide"],
+  ["batch_wo", "Batch L1 — Work Order Guide"],
+  ["batch_product", "Batch L1 — Finished Product Name Guide"],
+  ["batch_code", "Batch L1 — Finished Product Code Guide"],
+  ["batch_lot", "Batch L1 — Lot No. Guide"],
+  ["batch_desc", "Batch L1 — Raw Material Desc Guide"],
+  ["fgRej_date", "FG Reject — Date Guide"],
+  ["fgRej_wo", "FG Reject — Work Order Guide"],
+  ["fgRej_product", "FG Reject — Finished Product Guide"],
+  ["fgRej_lot", "FG Reject — Lot No. Guide"],
+  ["over_wo", "Overtails — Work Order Guide"],
+  ["over_product", "Overtails — Product Name Guide"],
+  ["over_lot", "Overtails — PSO Lot No. Guide"]
+];
 
 const FORM_DEFS = {
   pfo: {
@@ -143,10 +209,11 @@ const FORM_DEFS = {
       good: [252.0, 299.2], damage: [300.8, 348.0], unitWt: [349.5, 408.2],
       totalWt: [409.6, 468.2], location: [469.8, 521.6], remarks: [523.2, 575.4]
     },
+    // Exact underline starts: Record Date (123.0), Work Order No (408.8), Finished Product Name (129.0)
     metaBoxes: {
-      recordDate: [83.0, 148.0, 295.0, 163.5],
-      workOrder:  [383.0, 148.0, 572.0, 163.5],
-      product:    [130.0, 169.0, 572.0, 184.5],
+      recordDate: [125.0, 148.0, 298.0, 161.5],
+      workOrder:  [411.0, 148.0, 574.0, 161.5],
+      product:    [130.0, 169.0, 572.0, 182.2],
       leader:     [159.0, 718.0, 189.0, 733.0],
       supervisor: [300.0, 718.5, 348.0, 733.5],
       qc:         [424.0, 718.5, 468.0, 733.5]
@@ -177,12 +244,13 @@ const FORM_DEFS = {
       lotNo: [221.4, 296.2], qty: [297.8, 352.4], unitWt: [354.0, 395.3],
       location: [396.9, 455.0], defect: [456.8, 593.2], action: [595.1, 722.2]
     },
+    // Exact underline starts: Work Order (353.2), PO No (353.2), Finished Product (594.1), REG No (594.1)
     metaBoxes: {
-      date:      [96.0, 121.0, 218.0, 135.5],
-      workOrder: [296.0, 121.0, 452.0, 135.5],
-      poNo:      [349.0, 133.5, 452.0, 148.0],
-      product:   [563.0, 121.0, 720.0, 135.5],
-      regNo:     [500.0, 133.0, 720.0, 147.5],
+      date:      [96.0,  121.0, 189.0, 134.0],
+      workOrder: [355.0, 121.0, 455.0, 134.0],
+      poNo:      [355.0, 133.5, 455.0, 146.5],
+      product:   [596.0, 121.0, 722.0, 134.0],
+      regNo:     [596.0, 133.5, 722.0, 146.5],
       handedBy:  [100.0, 484.5, 218.0, 499.0],
       checkedQc: [252.0, 484.5, 393.0, 499.0]
     }
@@ -201,22 +269,24 @@ const FORM_DEFS = {
     dotColor: "#f59e0b",
     icon: "📋",
     pageHeight: 841.92,
-    maxRows: 32,
-    rowYs: [
-      [188.1,203.5],[203.5,219.0],[219.0,234.5],[234.5,250.0],[250.0,265.5],[265.5,281.0],[281.0,296.5],[296.5,311.9],
-      [311.9,327.4],[327.4,342.9],[342.9,358.4],[358.4,373.8],[373.8,389.3],[389.3,404.8],[404.8,420.3],[420.3,435.8],
-      [435.8,451.3],[451.3,466.8],[466.8,482.2],[482.2,497.7],[497.7,513.2],[513.2,528.7],[528.7,544.1],[544.1,559.6],
-      [559.6,575.1],[575.1,590.6],[590.6,606.1],[606.1,621.6],[621.6,637.1],[637.1,652.5],[652.5,668.0],[668.0,684.1]
+    maxRows: 16,
+    // 16 full dark-bordered boxes (each spans 2 dashed sub-rows!)
+    boxYs: [
+      [188.1, 219.0], [219.0, 250.0], [250.0, 281.0], [281.0, 311.9],
+      [311.9, 342.9], [342.9, 373.8], [373.8, 404.8], [404.8, 435.8],
+      [435.8, 466.8], [466.8, 497.7], [497.7, 528.7], [528.7, 559.6],
+      [559.6, 590.6], [590.6, 621.6], [621.6, 652.5], [652.5, 684.1]
     ],
     totalRowY: [684.1, 710.8],
     colX: {
       groupNo: [31.6, 78.1], lotNo: [79.8, 191.4], desc: [193.3, 346.0],
       preWeigh: [347.8, 408.2], unitWt: [409.9, 464.5], qtyBag: [466.1, 504.7], totalAmt: [506.3, 565.2]
     },
+    // Batching Date shifted right to x0=138.0 to ALWAYS leave blank handwriting space after "Batching Date:"
     metaBoxes: {
       batchNo:   [145.0, 98.5, 304.0, 113.5],
       shiftNo:   [357.0, 98.0, 562.0, 113.0],
-      batchDate: [106.0, 115.5, 304.0, 130.5],
+      batchDate: [138.0, 115.5, 304.0, 130.5],
       product:   [428.0, 115.0, 563.0, 130.0],
       workOrder: [115.0, 132.5, 304.0, 147.5],
       prodCode:  [426.0, 132.0, 563.0, 147.0]
@@ -246,9 +316,9 @@ const FORM_DEFS = {
       unitWt: [340.1, 394.5], defect: [396.3, 589.2], action: [591.1, 752.8]
     },
     metaBoxes: {
-      date:       [67.0, 101.0, 196.0, 117.0],
-      workOrder:  [284.0, 101.0, 495.0, 117.0],
-      product:    [618.0, 101.0, 751.0, 117.0],
+      date:       [67.0, 101.0, 196.0, 115.0],
+      workOrder:  [284.0, 101.0, 495.0, 115.0],
+      product:    [618.0, 101.0, 751.0, 115.0],
       handedBy:   [72.0, 514.5, 197.0, 530.5],
       verifiedQc: [235.0, 514.5, 393.0, 530.5]
     }

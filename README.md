@@ -1,37 +1,12 @@
-# ANBROS Production Records Suite
+# ANBROS Production Records Suite (v2)
 
-Web app for filling, previewing, and downloading 7 editable **ANBROS INDUSTRIES(S) PTE LTD** production & QC PDF forms with native Microsoft Edge click-to-edit text annotations and global Admin GitHub Sync.
+Web app for filling, previewing, and downloading 7 editable **ANBROS INDUSTRIES(S) PTE LTD** production & QC PDF forms with native Microsoft Edge click-to-edit text annotations, separate **Settings** vs **Admin**, and global GitHub Sync.
 
-## Included Forms (Default Order)
-1. **PFO** — Flush Out Record (`ANBP/PROD/F008`)
-2. **PCO** — Change Over Record (`ANBP/PROD/F025`)
-3. **Raw Material Balance** — Production Raw Material Balance Record (`ANBP/PROD/F015`)
-4. **Rejected Raw Material** — On Hold / Rejected Raw Material / Packaging Material Record (`ANBP/PROD/F018`)
-5. **Batch Record (Line 1)** — Production Batch Record Line 1 (`ANBP/PROD/F027`) — includes multi-page Batch Record Number range (e.g., 1 to 20) & Pre-weighing tick mark
-6. **Rejected Finished Product** — On Hold / Rejected Finished Product Record (`ANBP/PROD/F016`)
-7. **Overtails** — Overtails Record (`ANBP/PROD/F019`)
-
-## Folder Structure
-```
-├── index.html
-├── manifest.json
-├── assets/icon.svg
-├── config/settings.json      # Global settings (auto-updated by Admin GitHub Push)
-├── css/styles.css
-├── js/
-│   ├── forms-config.js       # Exact PDF coordinates & form metadata
-│   ├── pdf-engine.js         # Native Edge PDF generator, Preview & Import
-│   └── app.js                # Dashboard, Editor, Admin Panel & Local Persistence
-└── templates/                # All 7 original PDF templates
-```
-
-## How to Host on GitHub Pages
-1. Extract this ZIP completely first.
-2. Open your GitHub repository → **Add file → Upload files** → drag & drop all files and folders (`index.html`, `manifest.json`, `assets/`, `config/`, `css/`, `js/`, `templates/`) together so subfolder structure is preserved.
-3. Enable **Settings → Pages → Deploy from branch (`main` / root)**.
-
-## How to Use Admin Global Sync (Option A)
-1. Click the **Admin** button on the Homepage and enter password: `Mohan`.
-2. Enter your GitHub **Owner/Repo** (e.g., `happievip/anbros-records`), **Branch** (`main`), and a **Fine-Grained Personal Access Token** (with `Contents: Read and write` permission on this repo). Your token stays only in your own browser.
-3. Edit prefixes, staff lists, quick chips, or form order, then click **🚀 Save & Push to GitHub**.
-4. GitHub Pages updates `config/settings.json`, and every user automatically receives the new defaults on their next open or refresh.
+## Key Features
+- **7 Forms:** PFO, PCO, Raw Material Balance, Rejected Raw Material, Production Batch Record (Line 1), Rejected Finished Product, Overtails.
+- **2-Digit Minimum Numbers:** All numeric values (Unit Weight, Qty of Bags, Group No., S/N, Batch Record No.) automatically pad single digits to 2 digits (`01`, `05`, `08 Bags`, etc.).
+- **Multi-Row Spillover (No Shrinking):** Long Raw Material descriptions, Defects, and Recommended Actions spill cleanly into subsequent PDF rows at readable font size while keeping the entry's other fields in its first row.
+- **Batch Record Line 1 (Up to 300 Pages):** Maps 1 entry per full dark-bordered box (16 boxes/page), defaults to `1st Shift`, reserves handwriting space before Batching Date, supports Pre-weighing tick marks (`✓`), and generates numbered multi-page PDFs (`01` to `250+`).
+- **Separate Settings vs. Admin:**
+  - **⚙️ Settings (everyone):** Theme, PDF Ink Color, and per-form Font Sizes (saved locally).
+  - **🔐 Admin (Password: `Mohan`):** Form Order, Staff Lists, Quick Chips, PFO/PCO Defaults, Per-Form Font Sizes, Editable Input Placeholders/Guides, and Direct GitHub Sync (`config/settings.json`).

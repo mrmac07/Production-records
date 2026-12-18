@@ -1,10 +1,10 @@
 // ============================================================
-// ANBROS Production Records Suite — Main App Controller
+// ANBROS Production Records Suite (v2) — Main App Controller
 // ============================================================
-const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v1";
-const STORAGE_THEME_KEY    = "anbros_suite_theme_v1";
+const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v2";
+const STORAGE_THEME_KEY    = "anbros_suite_theme_v2";
 const STORAGE_GH_KEY       = "anbros_suite_gh_admin_v1";
-const STORAGE_STATE_PREFIX = "anbros_suite_state_v1_";
+const STORAGE_STATE_PREFIX = "anbros_suite_state_v2_";
 const ADMIN_PASSWORD       = "Mohan";
 
 const PFO_COL_GROUPS = [
@@ -14,6 +14,7 @@ const PFO_COL_GROUPS = [
 ];
 const PFO_FIELD_ORDER = PFO_COL_GROUPS.flat();
 const PFO_NON_UPPER = new Set(["remarks", "time", "line", "date"]);
+const PFO_NUM_FIELDS = new Set(["unitWt1", "qty25kg", "qtyBag", "qtyBin", "unitWt2", "qtyAfter"]);
 
 let settings = loadLocalSettings();
 let currentFormKey = null;
@@ -26,6 +27,7 @@ let adminDraftOrder = [];
 
 function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
 function esc(v) { return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function ph(key) { return esc((settings.placeholders && settings.placeholders[key] !== undefined) ? settings.placeholders[key] : (FALLBACK_SETTINGS.placeholders[key] || "")); }
 
 function getTodayStr() {
   const d = new Date();
@@ -38,7 +40,7 @@ function mergeSettings(base, incoming) {
   let order = Array.isArray(incoming.formOrder) ? incoming.formOrder.filter(k => FORM_DEFS[k]) : [...base.formOrder];
   allKeys.forEach(k => { if (!order.includes(k)) order.push(k); });
   return {
-    configVersion: incoming.configVersion || base.configVersion || 1,
+    configVersion: incoming.configVersion || base.configVersion || 2,
     formOrder: order,
     staff: {
       supervisors: incoming.staff?.supervisors || base.staff.supervisors,
@@ -51,6 +53,8 @@ function mergeSettings(base, incoming) {
     },
     pfo: { ...base.pfo, ...(incoming.pfo || {}) },
     pco: { ...base.pco, ...(incoming.pco || {}) },
+    fontSizes: { ...base.fontSizes, ...(incoming.fontSizes || {}) },
+    placeholders: { ...base.placeholders, ...(incoming.placeholders || {}) },
     shared: { ...base.shared, ...(incoming.shared || {}) }
   };
 }
@@ -69,7 +73,6 @@ function saveLocalSettings() {
   applyFillColor();
 }
 
-// Fetch global config/settings.json from GitHub Pages on startup
 async function syncGlobalSettings() {
   try {
     const res = await fetch(`./config/settings.json?t=${Date.now()}`);
@@ -81,12 +84,10 @@ async function syncGlobalSettings() {
       settings = mergeSettings(FALLBACK_SETTINGS, remote);
       saveLocalSettings();
       if (!currentFormKey) renderHomepage();
-      else renderSidebar();
+      else { renderSidebar(); renderCurrentFormBody(); }
       showToast("Synced latest Admin settings from GitHub!", "success");
     }
-  } catch {
-    // Offline or file:// mode — silently use local settings
-  }
+  } catch {}
 }
 
 function applyFillColor() {
@@ -117,25 +118,10 @@ function normalizeTime24To12(raw) {
     let base = ampmMatch[1].trim().replace(".", ":");
     const suf = ampmMatch[2].toLowerCase();
     const hm = base.match(/^(\d{1,2}):(\d{2})$/);
-    if (hm) {
-      let h = parseInt(hm[1], 10);
-      if (h > 12 && h <= 23) h -= 12;
-      if (h === 0) h = 12;
-      return `${h}:${hm[2]} ${suf}`;
-    }
+    if (hm) { let h = parseInt(hm[1], 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; return `${h}:${hm[2]} ${suf}`; }
     const m4 = base.match(/^(\d{2})(\d{2})$/);
-    if (m4) {
-      let h = parseInt(m4[1], 10);
-      if (h > 12 && h <= 23) h -= 12;
-      if (h === 0) h = 12;
-      return `${h}:${m4[2]} ${suf}`;
-    }
-    if (/^\d{1,2}$/.test(base)) {
-      let h = parseInt(base, 10);
-      if (h > 12 && h <= 23) h -= 12;
-      if (h === 0) h = 12;
-      return `${h}:00 ${suf}`;
-    }
+    if (m4) { let h = parseInt(m4[1], 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; return `${h}:${m4[2]} ${suf}`; }
+    if (/^\d{1,2}$/.test(base)) { let h = parseInt(base, 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; return `${h}:00 ${suf}`; }
     return `${base} ${suf}`;
   }
   const m24 = s.match(/^(\d{1,2})[.:](\d{2})$/);
@@ -164,23 +150,9 @@ function applyAmPmToTime(raw, suffix) {
   let s = String(raw || "").trim().replace(/\s*(am|pm)$/i, "").trim().replace(".", ":");
   if (!s) return "";
   const hm = s.match(/^(\d{1,2}):(\d{2})$/);
-  if (hm) {
-    let h = parseInt(hm[1], 10);
-    if (h > 12 && h <= 23) h -= 12;
-    if (h === 0) h = 12;
-    s = `${h}:${hm[2]}`;
-  } else if (/^(\d{2})(\d{2})$/.test(s)) {
-    const m4 = s.match(/^(\d{2})(\d{2})$/);
-    let h = parseInt(m4[1], 10);
-    if (h > 12 && h <= 23) h -= 12;
-    if (h === 0) h = 12;
-    s = `${h}:${m4[2]}`;
-  } else if (/^\d{1,2}$/.test(s)) {
-    let h = parseInt(s, 10);
-    if (h > 12 && h <= 23) h -= 12;
-    if (h === 0) h = 12;
-    s = `${h}:00`;
-  }
+  if (hm) { let h = parseInt(hm[1], 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; s = `${h}:${hm[2]}`; }
+  else if (/^(\d{2})(\d{2})$/.test(s)) { const m4 = s.match(/^(\d{2})(\d{2})$/); let h = parseInt(m4[1], 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; s = `${h}:${m4[2]}`; }
+  else if (/^\d{1,2}$/.test(s)) { let h = parseInt(s, 10); if (h > 12 && h <= 23) h -= 12; if (h === 0) h = 12; s = `${h}:00`; }
   return `${s} ${suffix.toLowerCase()}`;
 }
 
@@ -190,10 +162,7 @@ function stripIgnoredPrefixes(token) {
   String(settings.shared.ignorePrefixes || "").split(",").map(p => p.trim()).filter(Boolean).forEach(pref => {
     const escPref = pref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const re = new RegExp(`^${escPref}[\\s\\-_]*`, "i");
-    if (re.test(out)) {
-      const stripped = out.replace(re, "").trim();
-      if (stripped.length > 0) out = stripped;
-    }
+    if (re.test(out)) { const stripped = out.replace(re, "").trim(); if (stripped.length > 0) out = stripped; }
   });
   return out;
 }
@@ -213,7 +182,7 @@ function computeComposition(powderName, prevProd) {
 }
 
 // ============================================================
-// FORM STATE FACTORIES & PERSISTENCE (All 7 Forms)
+// FORM STATE FACTORIES & PERSISTENCE
 // ============================================================
 function createPfoPcoRow(active, formKey) {
   if (!active) {
@@ -231,10 +200,10 @@ function createPfoPcoRow(active, formKey) {
     nextWoNo: (fs.woPrefix || "").toUpperCase(), nextProd: "",
     powderName: (fs.powderName || "").toUpperCase(),
     lotNo: (fs.lotNo || "").toUpperCase(),
-    unitWt1: (fs.unitWt || "").toUpperCase(),
+    unitWt1: PdfEngine.pad2Num((fs.unitWt || "").toUpperCase()),
     qty25kg: "", qtyBag: "", qtyBin: "",
     comp: "", compManual: false,
-    unitWt2: (fs.unitWt || "").toUpperCase(),
+    unitWt2: PdfEngine.pad2Num((fs.unitWt || "").toUpperCase()),
     qtyAfter: "",
     pfoLot: (fs.lotPrefix || "").toUpperCase(),
     remarks: fs.remarks || ""
@@ -276,8 +245,9 @@ function createFreshState(formKey) {
   if (cfg.type === "batch_l1") {
     return {
       filename: "", manualFilename: false,
-      meta: { batchFrom: "", batchTo: "", shiftNo: "", batchDate: "", workOrder: woPref, product: "", prodCode: "" },
-      rows: Array.from({ length: 10 }, () => createBlankRowForType("batch_l1"))
+      // Default shift: 1st Shift
+      meta: { batchFrom: "", batchTo: "", shiftNo: "1st Shift", batchDate: "", workOrder: woPref, product: "", prodCode: "" },
+      rows: Array.from({ length: 8 }, () => createBlankRowForType("batch_l1"))
     };
   }
   if (cfg.type === "fg_reject") {
@@ -328,10 +298,7 @@ function getSavedDraftInfo(formKey) {
           mod = true;
         }
       }
-      return {
-        hasDraft: mod,
-        label: lots.length ? `${cfg.lotCode}-${lots.join(", ")}` : `${active.length} active row${active.length > 1 ? "s" : ""}`
-      };
+      return { hasDraft: mod, label: lots.length ? `${cfg.lotCode}-${lots.join(", ")}` : `${active.length} active row${active.length > 1 ? "s" : ""}` };
     }
 
     const filledRows = saved.rows.filter(r => Object.entries(r).some(([k, v]) => k !== "sn" && k !== "preWeigh" && String(v || "").trim() !== "" || (k === "preWeigh" && v === true)));
@@ -341,6 +308,7 @@ function getSavedDraftInfo(formKey) {
       if (!val) return false;
       if (k === "recordDate" || k === "date") return false;
       if (k === "workOrder" && val === woPref) return false;
+      if (cfg.type === "batch_l1" && k === "shiftNo" && val === "1st Shift") return false;
       return true;
     });
 
@@ -383,37 +351,27 @@ function generateAutoFileName(formKey = currentFormKey, state = formState) {
     if (nums.length === 2) return `${cfg.filePrefix} - ${cfg.lotCode}-${nums[0]} & ${nums[1]}`;
     return `${cfg.filePrefix} - ${cfg.lotCode}-${nums[0]} , ${nums.slice(1, -1).join(" , ")} & ${nums[nums.length - 1]}`;
   }
-
   if (cfg.type === "rm_balance") {
     const wo = (state.meta.workOrder || "").trim();
     return wo ? `${cfg.filePrefix} ${wo}` : cfg.filePrefix;
   }
-
   if (cfg.type === "rm_reject") {
-    const wo = (state.meta.workOrder || "").trim();
-    const po = (state.meta.poNo || "").trim();
-    const tag = wo || po;
+    const tag = (state.meta.workOrder || "").trim() || (state.meta.poNo || "").trim();
     return tag ? `${cfg.filePrefix} - ${tag}` : cfg.filePrefix;
   }
-
   if (cfg.type === "batch_l1") {
     const wo = (state.meta.workOrder || "").trim();
     const m = wo.match(/(\d{4})$/);
-    if (m) return m[1]; // Matches samples: 0799.pdf, 0858.pdf, 0828.pdf
-    return wo || "Batch Record Line 1";
+    return m ? m[1] : (wo || "Batch Record Line 1");
   }
-
   if (cfg.type === "fg_reject") {
     const wo = (state.meta.workOrder || "").trim();
     return wo ? `${cfg.filePrefix} ${wo}` : cfg.filePrefix;
   }
-
   if (cfg.type === "overtails") {
     const nums = [];
     state.rows.forEach(r => {
-      const raw = (r.psoLot || "").trim();
-      if (!raw) return;
-      const stripped = raw.replace(/^PSO[-\s]*/i, "").trim();
+      const stripped = (r.psoLot || "").trim().replace(/^PSO[-\s]*/i, "").trim();
       if (stripped) nums.push(stripped);
     });
     if (nums.length === 1) return `${cfg.filePrefix} - ${nums[0]}`;
@@ -421,7 +379,6 @@ function generateAutoFileName(formKey = currentFormKey, state = formState) {
     const wo = (state.meta.workOrder || "").trim();
     return wo ? `${cfg.filePrefix} - ${wo}` : cfg.filePrefix;
   }
-
   return cfg.filePrefix;
 }
 
@@ -496,10 +453,7 @@ function renderHomepage() {
         <div class="tile-doc">${esc(cfg.docNo)}</div>
         <div class="tile-draft">${draft.hasDraft ? `💾 ${esc(draft.label)}` : "✨ Ready"}</div>
       </div>
-      <div class="tile-footer">
-        <span>Open Form</span>
-        <span>➔</span>
-      </div>
+      <div class="tile-footer"><span>Open Form</span><span>➔</span></div>
     `;
     tile.onclick = () => handleFormSelect(key);
     grid.appendChild(tile);
@@ -554,7 +508,7 @@ function openEditor(formKey, resetFirst = false) {
 }
 
 // ============================================================
-// DYNAMIC EDITOR RENDERER (All 7 Forms)
+// DYNAMIC EDITOR RENDERER
 // ============================================================
 function renderCurrentFormBody() {
   const host = document.getElementById("editorBody");
@@ -579,12 +533,12 @@ function renderPfoPcoEditor(host, cfg) {
         <div class="meta">
           <strong>Auto-Save:</strong> Local storage enabled &bull;
           <strong>Auto-UPPERCASE:</strong> Active (except Remarks/Time/Line) &bull;
-          <strong>Signatures:</strong> Manual
+          <strong>2-Digit Numbers:</strong> Auto-padded
         </div>
         <div class="hint-bar">
           <span><kbd>Enter</kbd> Next cell</span>
           <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Smart navigate</span>
-          <span>Time: <kbd>a</kbd>/<kbd>p</kbd> or 24h (<code>13:00</code>)</span>
+          <span>Time: <kbd>a</kbd>/<kbd>p</kbd> or 24h</span>
           <span>Line: <kbd>1</kbd>/<kbd>2</kbd> &rarr; Prev W/O</span>
         </div>
       </div>
@@ -646,7 +600,7 @@ function renderPfoPcoEditor(host, cfg) {
           </div>
           <div class="dtl-item"><span class="dtl-lbl">Time:</span>
             <div class="time-row">
-              <input type="text" class="cell-input" data-row="${idx}" data-field="time" value="${esc(r.time)}" placeholder="10:15 pm" />
+              <input type="text" class="cell-input" data-row="${idx}" data-field="time" value="${esc(r.time)}" placeholder="${ph('pfo_time')}" />
               <div class="ampm-group">
                 <button type="button" class="ampm-pill ${curAmPm === 'am' ? 'active' : ''}" data-row="${idx}" data-ampm="am" tabindex="-1">am</button>
                 <button type="button" class="ampm-pill ${curAmPm === 'pm' ? 'active' : ''}" data-row="${idx}" data-ampm="pm" tabindex="-1">pm</button>
@@ -664,12 +618,12 @@ function renderPfoPcoEditor(host, cfg) {
       <td><div class="wo-stack">
         <input type="text" class="cell-input align-left" data-row="${idx}" data-field="prevWoNo" value="${esc(r.prevWoNo)}" placeholder="${esc(fs.woPrefix)}XXX" />
         <div class="wo-divider"></div>
-        <input type="text" class="cell-input align-left" data-row="${idx}" data-field="prevProd" value="${esc(r.prevProd)}" placeholder="GL-WPC" />
+        <input type="text" class="cell-input align-left" data-row="${idx}" data-field="prevProd" value="${esc(r.prevProd)}" placeholder="${ph('pfo_prevProd')}" />
       </div></td>
       <td><div class="wo-stack">
         <input type="text" class="cell-input align-left" data-row="${idx}" data-field="nextWoNo" value="${esc(r.nextWoNo)}" placeholder="${esc(fs.woPrefix)}XXX" />
         <div class="wo-divider"></div>
-        <input type="text" class="cell-input align-left" data-row="${idx}" data-field="nextProd" value="${esc(r.nextProd)}" placeholder="GL SMP" />
+        <input type="text" class="cell-input align-left" data-row="${idx}" data-field="nextProd" value="${esc(r.nextProd)}" placeholder="${ph('pfo_nextProd')}" />
       </div></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="powderName" value="${esc(r.powderName)}" placeholder="${esc(fs.powderName)}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${esc(fs.lotNo)}" /></td>
@@ -717,11 +671,7 @@ function handlePfoSmartArrows(e, rowIdx, fieldName, el) {
   const s1 = isText ? el.selectionEnd : 0;
 
   const activateAndFocus = (rIdx, fName, mode) => {
-    if (!formState.rows[rIdx].active) {
-      formState.rows[rIdx] = createPfoPcoRow(true, currentFormKey);
-      saveFormState();
-      renderCurrentFormBody();
-    }
+    if (!formState.rows[rIdx].active) { formState.rows[rIdx] = createPfoPcoRow(true, currentFormKey); saveFormState(); renderCurrentFormBody(); }
     requestAnimationFrame(() => pfoFocus(rIdx, fName, mode));
   };
 
@@ -767,9 +717,7 @@ function bindPfoPcoEvents(fs) {
       });
       if (maxV >= 0) clone.pfoLot = pref + String(maxV + 1).padStart(len, "0");
       formState.rows[dest] = clone;
-      saveFormState();
-      renderCurrentFormBody();
-      updateAutoFileName();
+      saveFormState(); renderCurrentFormBody(); updateAutoFileName();
       showToast(`Copied Row ${src + 1} → Row ${dest + 1}`, "success");
     };
   });
@@ -778,9 +726,7 @@ function bindPfoPcoEvents(fs) {
     b.onclick = () => {
       const idx = parseInt(b.dataset.row, 10);
       formState.rows[idx] = createPfoPcoRow(idx === 0, currentFormKey);
-      saveFormState();
-      renderCurrentFormBody();
-      updateAutoFileName();
+      saveFormState(); renderCurrentFormBody(); updateAutoFileName();
     };
   });
 
@@ -789,8 +735,7 @@ function bindPfoPcoEvents(fs) {
       const idx = parseInt(b.dataset.row, 10);
       if (!formState.rows[idx].active) formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
       formState.rows[idx].remarks = fs.remarks;
-      saveFormState();
-      renderCurrentFormBody();
+      saveFormState(); renderCurrentFormBody();
     };
   });
 
@@ -800,8 +745,7 @@ function bindPfoPcoEvents(fs) {
       if (!formState.rows[idx].active) formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
       if (!formState.rows[idx].time.trim()) { showToast("Enter time digits first.", "error"); return pfoFocus(idx, "time"); }
       formState.rows[idx].time = applyAmPmToTime(formState.rows[idx].time, suf);
-      saveFormState();
-      renderCurrentFormBody();
+      saveFormState(); renderCurrentFormBody();
       requestAnimationFrame(() => pfoFocus(idx, "line"));
     };
   });
@@ -811,8 +755,7 @@ function bindPfoPcoEvents(fs) {
       const idx = parseInt(btn.dataset.row, 10);
       if (!formState.rows[idx].active) formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
       formState.rows[idx].line = btn.dataset.line;
-      saveFormState();
-      renderCurrentFormBody();
+      saveFormState(); renderCurrentFormBody();
       requestAnimationFrame(() => pfoFocus(idx, "prevWoNo", "end"));
     };
   });
@@ -825,13 +768,9 @@ function bindPfoPcoEvents(fs) {
         e.preventDefault();
         if (!formState.rows[idx].active) formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
         formState.rows[idx].line = e.key === "1" ? "Line 1" : "Line 2";
-        saveFormState();
-        renderCurrentFormBody();
+        saveFormState(); renderCurrentFormBody();
         requestAnimationFrame(() => pfoFocus(idx, "prevWoNo", "end"));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        pfoFocus(idx, "prevWoNo", "end");
-      }
+      } else if (e.key === "Enter") { e.preventDefault(); pfoFocus(idx, "prevWoNo", "end"); }
     });
   });
 
@@ -840,8 +779,7 @@ function bindPfoPcoEvents(fs) {
       const idx = parseInt(el.dataset.row, 10), field = el.dataset.field;
       if (!formState.rows[idx].active) {
         formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
-        saveFormState();
-        renderCurrentFormBody();
+        saveFormState(); renderCurrentFormBody();
         requestAnimationFrame(() => pfoFocus(idx, field));
       }
     });
@@ -870,6 +808,10 @@ function bindPfoPcoEvents(fs) {
         const c = normalizeTime24To12(el.value);
         if (c !== el.value) { el.value = c; formState.rows[idx].time = c; saveFormState(); }
       }
+      if (PFO_NUM_FIELDS.has(field) && el.value.trim()) {
+        const p = PdfEngine.pad2Num(el.value);
+        if (p !== el.value) { el.value = p; formState.rows[idx][field] = p; saveFormState(); }
+      }
     });
     el.addEventListener("keydown", (e) => {
       const idx = parseInt(el.dataset.row, 10), field = el.dataset.field;
@@ -884,10 +826,11 @@ function bindPfoPcoEvents(fs) {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         if (field === "time" && el.value.trim()) { const c = normalizeTime24To12(el.value); el.value = c; formState.rows[idx].time = c; }
+        if (PFO_NUM_FIELDS.has(field) && el.value.trim()) { const p = PdfEngine.pad2Num(el.value); el.value = p; formState.rows[idx][field] = p; }
         if (!el.value.trim()) {
           if (field === "date") { el.value = getTodayStr(); formState.rows[idx].date = el.value; }
-          if (field === "unitWt1") { el.value = fs.unitWt.toUpperCase(); formState.rows[idx].unitWt1 = el.value; }
-          if (field === "unitWt2") { el.value = fs.unitWt.toUpperCase(); formState.rows[idx].unitWt2 = el.value; }
+          if (field === "unitWt1") { el.value = PdfEngine.pad2Num(fs.unitWt.toUpperCase()); formState.rows[idx].unitWt1 = el.value; }
+          if (field === "unitWt2") { el.value = PdfEngine.pad2Num(fs.unitWt.toUpperCase()); formState.rows[idx].unitWt2 = el.value; }
           if (field === "powderName") { el.value = fs.powderName.toUpperCase(); formState.rows[idx].powderName = el.value; }
           if (field === "lotNo") { el.value = fs.lotNo.toUpperCase(); formState.rows[idx].lotNo = el.value; }
         }
@@ -938,7 +881,7 @@ function bindMetaInputs(onMetaChange) {
   });
 }
 
-function bindGenericTableGrid(tbodyId, fieldOrder, maxRows, typeKey, onCellChange) {
+function bindGenericTableGrid(tbodyId, fieldOrder, maxRows, typeKey, numFieldsSet, onCellChange) {
   const tbody = document.getElementById(tbodyId);
   if (!tbody) return;
 
@@ -954,51 +897,50 @@ function bindGenericTableGrid(tbodyId, fieldOrder, maxRows, typeKey, onCellChang
 
   tbody.querySelectorAll(".cell-input, .cell-textarea").forEach(el => {
     el.addEventListener("input", () => {
-      const rIdx = parseInt(el.dataset.row, 10);
-      const fName = el.dataset.field;
+      const rIdx = parseInt(el.dataset.row, 10), fName = el.dataset.field;
       formState.rows[rIdx][fName] = el.value;
       if (onCellChange) onCellChange(rIdx, fName, el.value, el);
       saveFormState();
       updateAutoFileName();
     });
 
-    el.addEventListener("keydown", (e) => {
-      const rIdx = parseInt(el.dataset.row, 10);
-      const fName = el.dataset.field;
-      const fPos = fieldOrder.indexOf(fName);
-      const val = el.value || "";
-      const s0 = el.selectionStart, s1 = el.selectionEnd;
+    el.addEventListener("blur", () => {
+      const rIdx = parseInt(el.dataset.row, 10), fName = el.dataset.field;
+      if (numFieldsSet && numFieldsSet.has(fName) && el.value.trim()) {
+        const p = PdfEngine.pad2Num(el.value);
+        if (p !== el.value) { el.value = p; formState.rows[rIdx][fName] = p; saveFormState(); }
+      }
+    });
 
-      if (e.key === "ArrowLeft" && s0 === 0 && s1 === 0 && fPos > 0) {
-        e.preventDefault(); focusCell(rIdx, fieldOrder[fPos - 1], "end"); return;
-      }
-      if (e.key === "ArrowRight" && s0 === val.length && s1 === val.length && fPos < fieldOrder.length - 1) {
-        e.preventDefault(); focusCell(rIdx, fieldOrder[fPos + 1], "start"); return;
-      }
-      if (e.key === "ArrowUp" && !(el.tagName === "TEXTAREA" && val.slice(0, s0).includes("\n")) && rIdx > 0) {
-        e.preventDefault(); focusCell(rIdx - 1, fName, "end"); return;
-      }
+    el.addEventListener("keydown", (e) => {
+      const rIdx = parseInt(el.dataset.row, 10), fName = el.dataset.field;
+      const fPos = fieldOrder.indexOf(fName);
+      const val = el.value || "", s0 = el.selectionStart, s1 = el.selectionEnd;
+
+      if (e.key === "ArrowLeft" && s0 === 0 && s1 === 0 && fPos > 0) { e.preventDefault(); focusCell(rIdx, fieldOrder[fPos - 1], "end"); return; }
+      if (e.key === "ArrowRight" && s0 === val.length && s1 === val.length && fPos < fieldOrder.length - 1) { e.preventDefault(); focusCell(rIdx, fieldOrder[fPos + 1], "start"); return; }
+      if (e.key === "ArrowUp" && !(el.tagName === "TEXTAREA" && val.slice(0, s0).includes("\n")) && rIdx > 0) { e.preventDefault(); focusCell(rIdx - 1, fName, "end"); return; }
       if (e.key === "ArrowDown" && !(el.tagName === "TEXTAREA" && val.slice(s1).includes("\n"))) {
         e.preventDefault();
         if (rIdx < formState.rows.length - 1) focusCell(rIdx + 1, fName, "end");
         else if (formState.rows.length < maxRows) {
           formState.rows.push(createBlankRowForType(typeKey));
-          saveFormState();
-          renderCurrentFormBody();
+          saveFormState(); renderCurrentFormBody();
           requestAnimationFrame(() => focusCell(rIdx + 1, fName, "end"));
         }
         return;
       }
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        if (fPos < fieldOrder.length - 1) {
-          focusCell(rIdx, fieldOrder[fPos + 1], "end");
-        } else if (rIdx < formState.rows.length - 1) {
-          focusCell(rIdx + 1, fieldOrder[0], "end");
-        } else if (formState.rows.length < maxRows) {
+        if (numFieldsSet && numFieldsSet.has(fName) && el.value.trim()) {
+          const p = PdfEngine.pad2Num(el.value);
+          if (p !== el.value) { el.value = p; formState.rows[rIdx][fName] = p; saveFormState(); }
+        }
+        if (fPos < fieldOrder.length - 1) focusCell(rIdx, fieldOrder[fPos + 1], "end");
+        else if (rIdx < formState.rows.length - 1) focusCell(rIdx + 1, fieldOrder[0], "end");
+        else if (formState.rows.length < maxRows) {
           formState.rows.push(createBlankRowForType(typeKey));
-          saveFormState();
-          renderCurrentFormBody();
+          saveFormState(); renderCurrentFormBody();
           requestAnimationFrame(() => focusCell(rIdx + 1, fieldOrder[0], "end"));
         }
       }
@@ -1008,10 +950,9 @@ function bindGenericTableGrid(tbodyId, fieldOrder, maxRows, typeKey, onCellChang
   const addBtn = document.getElementById("btnAddRow");
   if (addBtn) {
     addBtn.onclick = () => {
-      if (formState.rows.length >= maxRows) return showToast(`Maximum ${maxRows} rows reached for this PDF template.`, "error");
+      if (formState.rows.length >= maxRows) return showToast(`Maximum ${maxRows} entries reached for this form.`, "error");
       formState.rows.push(createBlankRowForType(typeKey));
-      saveFormState();
-      renderCurrentFormBody();
+      saveFormState(); renderCurrentFormBody();
     };
   }
 
@@ -1020,9 +961,17 @@ function bindGenericTableGrid(tbodyId, fieldOrder, maxRows, typeKey, onCellChang
       const idx = parseInt(b.dataset.delRow, 10);
       if (formState.rows.length > 1) formState.rows.splice(idx, 1);
       else formState.rows[0] = createBlankRowForType(typeKey);
-      saveFormState();
-      renderCurrentFormBody();
-      updateAutoFileName();
+      saveFormState(); renderCurrentFormBody(); updateAutoFileName();
+    };
+  });
+}
+
+function bindRowChips() {
+  document.querySelectorAll("[data-row-chip]").forEach(btn => {
+    btn.onclick = () => {
+      const rIdx = parseInt(btn.dataset.rowChip, 10);
+      formState.rows[rIdx][btn.dataset.field] = btn.dataset.val;
+      saveFormState(); renderCurrentFormBody();
     };
   });
 }
@@ -1034,15 +983,15 @@ function renderRmBalanceEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Record Date</label><input type="text" data-meta="recordDate" value="${esc(m.recordDate)}" placeholder="DD-MM-YYYY" /></div>
-      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="PRD26-0858" /></div>
-      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="e.g. GL-MPF" /></div>
+      <div class="meta-field"><label>Record Date</label><input type="text" data-meta="recordDate" value="${esc(m.recordDate)}" placeholder="${ph('rmBal_date')}" /></div>
+      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('rmBal_wo')}" /></div>
+      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('rmBal_product')}" /></div>
     </section>
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>Auto-Calculations:</strong> S/N, Bag/Bags formatting &amp; Total Weight (Good Qty × Unit Weight) &bull; Case preserved as typed</div>
-        <div class="hint-bar"><span><kbd>Enter</kbd> / <kbd>↑↓←→</kbd> Navigate</span></div>
+        <div class="meta"><strong>Multi-Row Overflow:</strong> Long Raw Material or multiple Lot Nos spill automatically to next row (no shrinking) &bull; All numbers 2-digit padded</div>
+        <div class="hint-bar"><span><kbd>Shift+Enter</kbd> Add 2nd lot line</span></div>
       </div>
       <div class="table-scroll">
         <table class="record-table" style="min-width:1050px;">
@@ -1052,7 +1001,7 @@ function renderRmBalanceEditor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th rowspan="2">S/N</th><th rowspan="2">Raw Material</th><th rowspan="2">Lot No</th>
+              <th rowspan="2">S/N</th><th rowspan="2">Raw Material</th><th rowspan="2">Lot No<br><small>(Multi-line ok)</small></th>
               <th colspan="2">Quantity (Bag/Bin)</th><th rowspan="2">Unit<br>Weight (kg)</th>
               <th rowspan="2">Total<br>Weight (kg)</th><th rowspan="2">Location</th><th rowspan="2">Remarks</th><th rowspan="2"></th>
             </tr>
@@ -1062,7 +1011,7 @@ function renderRmBalanceEditor(host, cfg) {
         </table>
       </div>
       <div class="table-footer-bar">
-        <span style="font-size:12px;color:var(--muted);">Rows: ${formState.rows.length} / ${cfg.maxRows}</span>
+        <span style="font-size:12px;color:var(--muted);">Entries: ${formState.rows.length} / ${cfg.maxRows}</span>
         <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Row</button>
       </div>
     </section>
@@ -1080,10 +1029,10 @@ function renderRmBalanceEditor(host, cfg) {
     const locChips = locs.map(l => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="location" data-val="${esc(l)}">${esc(l)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="material" placeholder="Raw material name">${esc(r.material)}</textarea></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="Lot No" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="good" value="${esc(r.good)}" placeholder="e.g. 8 → 08 Bags" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="damage" value="${esc(r.damage)}" placeholder="" /></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="material" placeholder="${ph('rmBal_material')}">${esc(r.material)}</textarea></td>
+      <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="Lot No(s)">${esc(r.lotNo)}</textarea></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="good" value="${esc(r.good)}" placeholder="${ph('rmBal_good')}" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="damage" value="${esc(r.damage)}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="totalWt" value="${esc(r.totalWt)}" placeholder="Auto" /></td>
       <td>
@@ -1097,12 +1046,14 @@ function renderRmBalanceEditor(host, cfg) {
   });
 
   bindMetaInputs();
-  bindGenericTableGrid("rmBalTbody", ["sn","material","lotNo","good","damage","unitWt","totalWt","location","remarks"], cfg.maxRows, "rm_balance", (rIdx, fName) => {
+  const numSet = new Set(["sn", "damage", "unitWt", "totalWt"]);
+  bindGenericTableGrid("rmBalTbody", ["sn","material","lotNo","good","damage","unitWt","totalWt","location","remarks"], cfg.maxRows, "rm_balance", numSet, (rIdx, fName) => {
     if (fName === "good" || fName === "unitWt") {
       const gNum = parseFloat(formState.rows[rIdx].good);
       const uNum = parseFloat(formState.rows[rIdx].unitWt);
       if (!isNaN(gNum) && !isNaN(uNum)) {
-        const tot = Number.isInteger(gNum * uNum) ? String(gNum * uNum) : String(Number((gNum * uNum).toFixed(2)));
+        const rawTot = Number.isInteger(gNum * uNum) ? String(gNum * uNum) : String(Number((gNum * uNum).toFixed(2)));
+        const tot = PdfEngine.pad2Num(rawTot);
         formState.rows[rIdx].totalWt = tot;
         const tEl = document.querySelector(`#rmBalTbody [data-row="${rIdx}"][data-field="totalWt"]`);
         if (tEl) tEl.value = tot;
@@ -1110,34 +1061,21 @@ function renderRmBalanceEditor(host, cfg) {
     }
   });
 
-  // Auto-format numeric Good Qty into "01 Bag" / "08 Bags" on blur
   document.querySelectorAll(`#rmBalTbody [data-field="good"]`).forEach(inp => {
     inp.addEventListener("blur", () => {
-      const rIdx = parseInt(inp.dataset.row, 10);
-      const raw = inp.value.trim();
+      const rIdx = parseInt(inp.dataset.row, 10), raw = inp.value.trim();
       if (/^\d+$/.test(raw)) {
         const n = parseInt(raw, 10);
         const formatted = `${String(n).padStart(2, "0")} ${n === 1 ? "Bag" : "Bags"}`;
-        inp.value = formatted;
-        formState.rows[rIdx].good = formatted;
-        saveFormState();
+        inp.value = formatted; formState.rows[rIdx].good = formatted; saveFormState();
+      } else if (raw) {
+        const p = PdfEngine.pad2Num(raw);
+        if (p !== raw) { inp.value = p; formState.rows[rIdx].good = p; saveFormState(); }
       }
     });
   });
 
   bindRowChips();
-}
-
-function bindRowChips() {
-  document.querySelectorAll("[data-row-chip]").forEach(btn => {
-    btn.onclick = () => {
-      const rIdx = parseInt(btn.dataset.rowChip, 10);
-      const field = btn.dataset.field;
-      formState.rows[rIdx][field] = btn.dataset.val;
-      saveFormState();
-      renderCurrentFormBody();
-    };
-  });
 }
 
 // ---------- 4. REJECTED RAW MATERIAL RECORD (ANBP/PROD/F018) ----------
@@ -1149,16 +1087,16 @@ function renderRmRejectEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="DD.MM.YYYY" /></div>
-      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="PRD26-0846" /></div>
-      <div class="meta-field"><label>PO No. (Paper Bag Only)</label><input type="text" data-meta="poNo" value="${esc(m.poNo)}" placeholder="e.g. 00527B1" /></div>
-      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="e.g. WHOLE MILK POWDER" /></div>
-      <div class="meta-field"><label>REG No.</label><input type="text" data-meta="regNo" value="${esc(m.regNo)}" placeholder="Optional" /></div>
+      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="${ph('rmRej_date')}" /></div>
+      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('rmRej_wo')}" /></div>
+      <div class="meta-field"><label>PO No. (Paper Bag Only)</label><input type="text" data-meta="poNo" value="${esc(m.poNo)}" placeholder="${ph('rmRej_po')}" /></div>
+      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('rmRej_product')}" /></div>
+      <div class="meta-field"><label>REG No.</label><input type="text" data-meta="regNo" value="${esc(m.regNo)}" placeholder="${ph('rmRej_reg')}" /></div>
     </section>
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>Quick Chips:</strong> Editable in Admin &bull; Case preserved as typed</div>
+        <div class="meta"><strong>Multi-Row Overflow:</strong> Long Defect or Recommended Action flows into next rows at full readable size &bull; 2-digit numbers</div>
         <div class="hint-bar"><span><kbd>Enter</kbd> / <kbd>↑↓←→</kbd> Navigate</span></div>
       </div>
       <div class="table-scroll">
@@ -1178,7 +1116,7 @@ function renderRmRejectEditor(host, cfg) {
         </table>
       </div>
       <div class="table-footer-bar">
-        <span style="font-size:12px;color:var(--muted);">Rows: ${formState.rows.length} / ${cfg.maxRows}</span>
+        <span style="font-size:12px;color:var(--muted);">Entries: ${formState.rows.length} / ${cfg.maxRows}</span>
         <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Row</button>
       </div>
     </section>
@@ -1193,7 +1131,7 @@ function renderRmRejectEditor(host, cfg) {
   formState.rows.forEach((r, idx) => {
     const tr = document.createElement("tr");
     const locChips = locs.map(l => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="location" data-val="${esc(l)}">${esc(l)}</button>`).join("");
-    const actChips = actions.map((a, ai) => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="action" data-val="${esc(a)}" title="${esc(a)}">${esc(a.length > 22 ? a.slice(0,21)+"…" : a)}</button>`).join("");
+    const actChips = actions.map(a => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="action" data-val="${esc(a)}" title="${esc(a)}">${esc(a.length > 22 ? a.slice(0,21)+"…" : a)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="Material description">${esc(r.desc)}</textarea></td>
@@ -1216,7 +1154,7 @@ function renderRmRejectEditor(host, cfg) {
   });
 
   bindMetaInputs();
-  bindGenericTableGrid("rmRejTbody", ["sn","desc","groupNo","lotNo","qty","unitWt","location","defect","action"], cfg.maxRows, "rm_reject");
+  bindGenericTableGrid("rmRejTbody", ["sn","desc","groupNo","lotNo","qty","unitWt","location","defect","action"], cfg.maxRows, "rm_reject", new Set(["sn","groupNo","qty","unitWt"]));
   bindRowChips();
 }
 
@@ -1227,42 +1165,47 @@ function computeBatchTotals() {
     const q = parseFloat(r.qtyBag); if (!isNaN(q)) bags += q;
     const t = parseFloat(r.totalAmt); if (!isNaN(t)) kg += t;
   });
-  const fmt = (n) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
-  return { bags: bags ? fmt(bags) : "0", kg: kg ? fmt(kg) : "0" };
+  const fmt = (n) => {
+    if (!n) return "00";
+    const s = Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+    return PdfEngine.pad2Num(s);
+  };
+  return { bags: fmt(bags), kg: fmt(kg) };
 }
 
 function renderBatchL1Editor(host, cfg) {
   const m = formState.meta;
-  const pageCount = PdfEngine.buildBatchNumbers(m.batchFrom, m.batchTo).length;
+  const minDig = settings.shared?.batchMinDigits || 2;
+  const pageCount = PdfEngine.buildBatchNumbers(m.batchFrom, m.batchTo, minDig).length;
   const totals = computeBatchTotals();
 
   host.innerHTML = `
     <section class="meta-card">
       <div class="meta-field">
-        <label>Batch Record Number (Multi-Page Range)</label>
+        <label>Batch Record No. (Up to 300 Pages, Min ${minDig}-Digit)</label>
         <div class="range-row">
-          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="From" />
+          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="01" />
           <span>to</span>
-          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="To" />
+          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="250" />
           <span id="batchPageCount" style="color:var(--accent);font-weight:800;">(${pageCount} pg${pageCount > 1 ? 's' : ''})</span>
         </div>
       </div>
       <div class="meta-field">
-        <label>Shift No.</label>
+        <label>Shift No. (Default: 1st Shift)</label>
         <div class="bubble-row" style="margin-top:3px;">
           <button type="button" class="bubble-pill ${m.shiftNo === '1st Shift' ? 'active' : ''}" data-meta-pick="shiftNo" data-val="1st Shift">1st Shift</button>
           <button type="button" class="bubble-pill ${m.shiftNo === '2nd Shift' ? 'active' : ''}" data-meta-pick="shiftNo" data-val="2nd Shift">2nd Shift</button>
         </div>
       </div>
-      <div class="meta-field"><label>Batching Date (Optional)</label><input type="text" data-meta="batchDate" value="${esc(m.batchDate)}" placeholder="e.g. /12/2026 or blank" /></div>
-      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="PRD26-0858" /></div>
-      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="e.g. Plain Bag GL MPF" /></div>
-      <div class="meta-field"><label>Finished Product Code</label><input type="text" data-meta="prodCode" value="${esc(m.prodCode)}" placeholder="e.g. REG12108B" /></div>
+      <div class="meta-field"><label>Batching Date (Space left for manual day)</label><input type="text" data-meta="batchDate" value="${esc(m.batchDate)}" placeholder="${ph('batch_date')}" /></div>
+      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('batch_wo')}" /></div>
+      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('batch_product')}" /></div>
+      <div class="meta-field"><label>Finished Product Code</label><input type="text" data-meta="prodCode" value="${esc(m.prodCode)}" placeholder="${ph('batch_code')}" /></div>
     </section>
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>Multi-Page PDF:</strong> Leave Batch From/To blank for 1 blank page, or enter e.g. <code>1</code> to <code>20</code> for 20 numbered pages &bull; Click <strong>✓</strong> for Pre-weighing</div>
+        <div class="meta"><strong>1 Entry = 1 Full Dark Box</strong> (16 boxes/page) &bull; All numbers 2-digit padded &bull; Click <strong>✓</strong> for Pre-weighing</div>
         <div class="hint-bar"><span><kbd>Shift+Enter</kbd> New line inside Lot No.</span></div>
       </div>
       <div class="table-scroll">
@@ -1289,8 +1232,8 @@ function renderBatchL1Editor(host, cfg) {
         </table>
       </div>
       <div class="table-footer-bar">
-        <span style="font-size:12px;color:var(--muted);">Rows: ${formState.rows.length} / ${cfg.maxRows}</span>
-        <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Row</button>
+        <span style="font-size:12px;color:var(--muted);">Dark Boxes Used: ${formState.rows.length} / ${cfg.maxRows}</span>
+        <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Box</button>
       </div>
     </section>
   `;
@@ -1300,11 +1243,9 @@ function renderBatchL1Editor(host, cfg) {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="groupNo" value="${esc(r.groupNo)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="Lot No(s)">${esc(r.lotNo)}</textarea></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="Raw material description">${esc(r.desc)}</textarea></td>
-      <td>
-        <button type="button" class="tick-btn ${r.preWeigh ? 'checked' : ''}" data-tick-row="${idx}" title="Toggle Pre-weighing tick mark">${r.preWeigh ? '✓' : ''}</button>
-      </td>
+      <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="${ph('batch_lot')}">${esc(r.lotNo)}</textarea></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="${ph('batch_desc')}">${esc(r.desc)}</textarea></td>
+      <td><button type="button" class="tick-btn ${r.preWeigh ? 'checked' : ''}" data-tick-row="${idx}" title="Toggle Pre-weighing tick">${r.preWeigh ? '✓' : ''}</button></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="04" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="totalAmt" value="${esc(r.totalAmt)}" placeholder="Auto" /></td>
@@ -1315,7 +1256,7 @@ function renderBatchL1Editor(host, cfg) {
 
   bindMetaInputs((k) => {
     if (k === "batchFrom" || k === "batchTo") {
-      const cnt = PdfEngine.buildBatchNumbers(formState.meta.batchFrom, formState.meta.batchTo).length;
+      const cnt = PdfEngine.buildBatchNumbers(formState.meta.batchFrom, formState.meta.batchTo, minDig).length;
       const lbl = document.getElementById("batchPageCount");
       if (lbl) lbl.textContent = `(${cnt} pg${cnt > 1 ? 's' : ''})`;
     }
@@ -1331,20 +1272,20 @@ function renderBatchL1Editor(host, cfg) {
     };
   });
 
-  bindGenericTableGrid("batchTbody", ["groupNo","lotNo","desc","unitWt","qtyBag","totalAmt"], cfg.maxRows, "batch_l1", (rIdx, fName) => {
+  bindGenericTableGrid("batchTbody", ["groupNo","lotNo","desc","unitWt","qtyBag","totalAmt"], cfg.maxRows, "batch_l1", new Set(["groupNo","unitWt","qtyBag","totalAmt"]), (rIdx, fName) => {
     if (fName === "unitWt" || fName === "qtyBag") {
       const u = parseFloat(formState.rows[rIdx].unitWt);
       const q = parseFloat(formState.rows[rIdx].qtyBag);
       if (!isNaN(u) && !isNaN(q)) {
-        const amt = Number.isInteger(u * q) ? String(u * q) : String(Number((u * q).toFixed(2)));
+        const rawAmt = Number.isInteger(u * q) ? String(u * q) : String(Number((u * q).toFixed(2)));
+        const amt = PdfEngine.pad2Num(rawAmt);
         formState.rows[rIdx].totalAmt = amt;
         const tEl = document.querySelector(`#batchTbody [data-row="${rIdx}"][data-field="totalAmt"]`);
         if (tEl) tEl.value = amt;
       }
     }
     const tot = computeBatchTotals();
-    const bEl = document.getElementById("batchTotalBags");
-    const kEl = document.getElementById("batchTotalKg");
+    const bEl = document.getElementById("batchTotalBags"), kEl = document.getElementById("batchTotalKg");
     if (bEl) bEl.textContent = tot.bags;
     if (kEl) kEl.textContent = tot.kg;
   });
@@ -1357,14 +1298,14 @@ function renderFgRejectEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="DD.MM.YYYY" /></div>
-      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="PRD26-0359" /></div>
-      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="e.g. AMPEC STOCKFOOD" /></div>
+      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="${ph('fgRej_date')}" /></div>
+      <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('fgRej_wo')}" /></div>
+      <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('fgRej_product')}" /></div>
     </section>
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>Manual Entry:</strong> Everything editable as typed &bull; Signatures &amp; Warehouse blank</div>
+        <div class="meta"><strong>Multi-Row Overflow:</strong> Long Defect or Recommended Action flows into next rows at full readable size &bull; 2-digit numbers</div>
         <div class="hint-bar"><span><kbd>Enter</kbd> / <kbd>↑↓←→</kbd> Navigate</span></div>
       </div>
       <div class="table-scroll">
@@ -1383,7 +1324,7 @@ function renderFgRejectEditor(host, cfg) {
         </table>
       </div>
       <div class="table-footer-bar">
-        <span style="font-size:12px;color:var(--muted);">Rows: ${formState.rows.length} / ${cfg.maxRows}</span>
+        <span style="font-size:12px;color:var(--muted);">Entries: ${formState.rows.length} / ${cfg.maxRows}</span>
         <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Row</button>
       </div>
     </section>
@@ -1399,7 +1340,7 @@ function renderFgRejectEditor(host, cfg) {
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="REG11621B019" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${ph('fgRej_lot')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="qty" value="${esc(r.qty)}" placeholder="48" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="defect" placeholder="Description of defect">${esc(r.defect)}</textarea></td>
@@ -1410,7 +1351,7 @@ function renderFgRejectEditor(host, cfg) {
   });
 
   bindMetaInputs();
-  bindGenericTableGrid("fgRejTbody", ["sn","lotNo","qty","unitWt","defect","action"], cfg.maxRows, "fg_reject");
+  bindGenericTableGrid("fgRejTbody", ["sn","lotNo","qty","unitWt","defect","action"], cfg.maxRows, "fg_reject", new Set(["sn","qty","unitWt"]));
 }
 
 // ---------- 7. OVERTAILS RECORD (ANBP/PROD/F019) ----------
@@ -1420,13 +1361,13 @@ function renderOvertailsEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>W/O No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="PRD26-0475" /></div>
-      <div class="meta-field"><label>Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="e.g. GoldLeaf SMP" /></div>
+      <div class="meta-field"><label>W/O No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('over_wo')}" /></div>
+      <div class="meta-field"><label>Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('over_product')}" /></div>
     </section>
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>Overtails (PSO):</strong> No forced pre-fills &bull; Downloadable with or without PSO No.</div>
+        <div class="meta"><strong>Overtails (PSO):</strong> No forced pre-fills &bull; All numbers 2-digit padded &bull; Downloadable anytime</div>
         <div class="hint-bar"><span><kbd>Enter</kbd> / <kbd>↑↓←→</kbd> Navigate</span></div>
       </div>
       <div class="table-scroll">
@@ -1446,7 +1387,7 @@ function renderOvertailsEditor(host, cfg) {
         </table>
       </div>
       <div class="table-footer-bar">
-        <span style="font-size:12px;color:var(--muted);">Rows: ${formState.rows.length} / ${cfg.maxRows}</span>
+        <span style="font-size:12px;color:var(--muted);">Entries: ${formState.rows.length} / ${cfg.maxRows}</span>
         <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Row</button>
       </div>
     </section>
@@ -1481,7 +1422,7 @@ function renderOvertailsEditor(host, cfg) {
         <input type="text" class="cell-input" data-row="${idx}" data-field="checkedSup" value="${esc(r.checkedSup)}" placeholder="Supervisor" />
         <div class="chip-bar">${supChips}</div>
       </td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="psoLot" value="${esc(r.psoLot)}" placeholder="PSO-1179" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="psoLot" value="${esc(r.psoLot)}" placeholder="${ph('over_lot')}" /></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="remarks" placeholder="Remarks">${esc(r.remarks)}</textarea></td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
     `;
@@ -1489,7 +1430,7 @@ function renderOvertailsEditor(host, cfg) {
   });
 
   bindMetaInputs();
-  bindGenericTableGrid("overTbody", ["sn","date","shift","unitWt","noBag","action","checkedSup","psoLot","remarks"], cfg.maxRows, "overtails");
+  bindGenericTableGrid("overTbody", ["sn","date","shift","unitWt","noBag","action","checkedSup","psoLot","remarks"], cfg.maxRows, "overtails", new Set(["sn","unitWt","noBag"]));
   bindRowChips();
 }
 
@@ -1499,22 +1440,15 @@ function renderOvertailsEditor(host, cfg) {
 async function autoLoadTemplate(formKey) {
   const pill = document.getElementById("tplStatus");
   const cfg = FORM_DEFS[formKey];
-  if (templateCache[formKey]) {
-    pill.textContent = "✅ Template Ready";
-    pill.className = "status-pill";
-    return;
-  }
-  pill.textContent = "⏳ Loading template…";
-  pill.className = "status-pill warn";
+  if (templateCache[formKey]) { pill.textContent = "✅ Template Ready"; pill.className = "status-pill"; return; }
+  pill.textContent = "⏳ Loading template…"; pill.className = "status-pill warn";
   try {
     const res = await fetch(cfg.templatePath);
     if (!res.ok) throw new Error("HTTP " + res.status);
     templateCache[formKey] = new Uint8Array(await res.arrayBuffer());
-    pill.textContent = "✅ Template Ready";
-    pill.className = "status-pill";
+    pill.textContent = "✅ Template Ready"; pill.className = "status-pill";
   } catch {
-    pill.textContent = `⚠️ Select ${cfg.shortCode} PDF`;
-    pill.className = "status-pill warn";
+    pill.textContent = `⚠️ Select ${cfg.shortCode} PDF`; pill.className = "status-pill warn";
   }
 }
 
@@ -1532,28 +1466,18 @@ document.getElementById("tplFileInput").onchange = async (e) => {
 async function buildCurrentPdf(forPreview = false) {
   if (!currentFormKey) return null;
   const cfg = FORM_DEFS[currentFormKey];
-
-  // Only PFO and PCO enforce mandatory lot number before downloading
-  if (!forPreview && cfg.type === "pfo_pco") {
-    const lots = extractPfoPcoLots(formState.rows, currentFormKey);
-    if (lots.length === 0) {
-      showToast(`Cannot download: Please enter at least one ${cfg.lotCode} number first.`, "error");
-      return null;
-    }
+  if (!forPreview && cfg.type === "pfo_pco" && extractPfoPcoLots(formState.rows, currentFormKey).length === 0) {
+    showToast(`Cannot download: Please enter at least one ${cfg.lotCode} number first.`, "error");
+    return null;
   }
-
   const tplBytes = templateCache[currentFormKey];
   if (!tplBytes) {
     showToast(`Template PDF not loaded. Click '${document.getElementById("tplStatus").textContent}' to pick ${cfg.templateName}.`, "error");
     document.getElementById("tplFileInput").click();
     return null;
   }
-
   try {
-    return await PdfEngine.buildPdfBytes(currentFormKey, formState, tplBytes, settings, {
-      normalizeTime24To12,
-      computeComposition
-    });
+    return await PdfEngine.buildPdfBytes(currentFormKey, formState, tplBytes, settings, { normalizeTime24To12, computeComposition });
   } catch (err) {
     console.error(err);
     showToast("PDF generation failed: " + err.message, "error");
@@ -1585,17 +1509,12 @@ async function handleDownloadPdf() {
   showToast(`Downloaded ${name}`, "success");
 }
 
-// Import PDF (Full annotation reader for PFO & PCO)
 document.getElementById("btnImportPdf").onclick = () => document.getElementById("importPdfInput").click();
 document.getElementById("importPdfInput").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file || !currentFormKey) return;
   const cfg = FORM_DEFS[currentFormKey];
-  if (cfg.type !== "pfo_pco") {
-    showToast("PDF re-import is supported for PFO & PCO records.", "error");
-    e.target.value = "";
-    return;
-  }
+  if (cfg.type !== "pfo_pco") { showToast("PDF re-import is supported for PFO & PCO records.", "error"); e.target.value = ""; return; }
   try {
     const col = cfg.colX;
     const { PDFDocument, PDFName, PDFArray, PDFDict } = PDFLib;
@@ -1609,8 +1528,7 @@ document.getElementById("importPdfInput").onchange = async (e) => {
         if (!(annot instanceof PDFDict)) continue;
         const subtype = annot.get(PDFName.of("Subtype"));
         if (!subtype || subtype.toString() !== "/FreeText") continue;
-        const rectObj = annot.lookup(PDFName.of("Rect"));
-        const contentsObj = annot.lookup(PDFName.of("Contents"));
+        const rectObj = annot.lookup(PDFName.of("Rect")), contentsObj = annot.lookup(PDFName.of("Contents"));
         if (!rectObj || !(rectObj instanceof PDFArray) || !contentsObj) continue;
 
         const cx = (rectObj.get(0).asNumber() + rectObj.get(2).asNumber()) / 2;
@@ -1628,21 +1546,17 @@ document.getElementById("importPdfInput").onchange = async (e) => {
           if (cyTop < rb.timeTop - 4) row.date = text;
           else if (cyTop < rb.lineTop - 4) row.time = normalizeTime24To12(text);
           else row.line = /2/.test(text) ? "Line 2" : /1/.test(text) ? "Line 1" : text;
-        } else if (inCol(col.prevWo)) {
-          const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean);
-          row.prevWoNo = l[0] || ""; row.prevProd = l.slice(1).join(" ");
-        } else if (inCol(col.nextWo)) {
-          const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean);
-          row.nextWoNo = l[0] || ""; row.nextProd = l.slice(1).join(" ");
-        } else if (inCol(col.powder)) row.powderName = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim().toUpperCase();
+        } else if (inCol(col.prevWo)) { const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.prevWoNo = l[0] || ""; row.prevProd = l.slice(1).join(" "); }
+        else if (inCol(col.nextWo)) { const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.nextWoNo = l[0] || ""; row.nextProd = l.slice(1).join(" "); }
+        else if (inCol(col.powder)) row.powderName = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim().toUpperCase();
         else if (inCol(col.lotNo)) row.lotNo = text.toUpperCase();
-        else if (inCol(col.unitWt1)) row.unitWt1 = text.toUpperCase();
-        else if (inCol(col.qty25kg)) row.qty25kg = text.toUpperCase();
-        else if (inCol(col.qtyBag)) row.qtyBag = text.toUpperCase();
-        else if (inCol(col.qtyBin)) row.qtyBin = text.toUpperCase();
+        else if (inCol(col.unitWt1)) row.unitWt1 = PdfEngine.pad2Num(text.toUpperCase());
+        else if (inCol(col.qty25kg)) row.qty25kg = PdfEngine.pad2Num(text.toUpperCase());
+        else if (inCol(col.qtyBag)) row.qtyBag = PdfEngine.pad2Num(text.toUpperCase());
+        else if (inCol(col.qtyBin)) row.qtyBin = PdfEngine.pad2Num(text.toUpperCase());
         else if (inCol(col.comp)) { row.comp = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, " + ").trim().toUpperCase(); row.compManual = true; }
-        else if (inCol(col.unitWt2)) row.unitWt2 = text.toUpperCase();
-        else if (inCol(col.qtyAfter)) row.qtyAfter = text.toUpperCase();
+        else if (inCol(col.unitWt2)) row.unitWt2 = PdfEngine.pad2Num(text.toUpperCase());
+        else if (inCol(col.qtyAfter)) row.qtyAfter = PdfEngine.pad2Num(text.toUpperCase());
         else if (inCol(col.pfoLot)) row.pfoLot = text.toUpperCase();
         else if (inCol(col.remarks)) row.remarks = text.replace(/\r?\n/g, " ");
       }
@@ -1654,28 +1568,52 @@ document.getElementById("importPdfInput").onchange = async (e) => {
       formState.filename = file.name.replace(/\.pdf$/i, "");
       formState.manualFilename = false;
       document.getElementById("fileNameInput").value = formState.filename;
-      saveFormState();
-      renderCurrentFormBody();
+      saveFormState(); renderCurrentFormBody();
       showToast("Imported saved PDF!", "success");
     }
-  } catch (err) {
-    showToast("Import failed: " + err.message, "error");
-  }
+  } catch (err) { showToast("Import failed: " + err.message, "error"); }
   e.target.value = "";
 };
 
 // ============================================================
-// ADMIN MODAL (Password: "Mohan" + Option A Direct GitHub Push)
+// GENERAL SETTINGS MODAL (Open to everyone, Local Only)
 // ============================================================
-function loadGhCreds() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_GH_KEY) || "{}"); } catch { return {}; }
-}
-function saveGhCreds(obj) {
-  localStorage.setItem(STORAGE_GH_KEY, JSON.stringify(obj));
+function openGeneralSettings() {
+  document.getElementById("genThemeSelect").value = localStorage.getItem(STORAGE_THEME_KEY) || "light";
+  setGenModalColor(settings.shared.textColor || "#0077D4");
+
+  const host = document.getElementById("genFontGrid");
+  host.innerHTML = "";
+  settings.formOrder.forEach(key => {
+    const cfg = FORM_DEFS[key];
+    const val = settings.fontSizes?.[key] ?? 9.5;
+    const div = document.createElement("div");
+    div.className = "field-grp";
+    div.innerHTML = `
+      <label>${esc(cfg.shortCode)} Font Size (pt)</label>
+      <input type="number" min="6.5" max="13" step="0.5" data-gen-fs="${key}" value="${val}" />
+    `;
+    host.appendChild(div);
+  });
+  document.getElementById("generalSettingsModal").classList.add("open");
 }
 
-function openAdminTrigger(requirePassword = true) {
-  if (requirePassword && !adminUnlocked) {
+function setGenModalColor(hex) {
+  document.getElementById("genTextColor").value = hex;
+  document.getElementById("genColorHex").textContent = hex.toUpperCase();
+  document.querySelectorAll("#generalSettingsModal .swatch-btn").forEach(b => {
+    b.classList.toggle("selected", b.dataset.color.toUpperCase() === hex.toUpperCase());
+  });
+}
+
+// ============================================================
+// ADMIN MODAL (Password: "Mohan", All Customizations + GitHub Push)
+// ============================================================
+function loadGhCreds() { try { return JSON.parse(localStorage.getItem(STORAGE_GH_KEY) || "{}"); } catch { return {}; } }
+function saveGhCreds(obj) { localStorage.setItem(STORAGE_GH_KEY, JSON.stringify(obj)); }
+
+function openAdminTrigger() {
+  if (!adminUnlocked) {
     document.getElementById("adminPassInput").value = "";
     document.getElementById("adminPassModal").classList.add("open");
     setTimeout(() => document.getElementById("adminPassInput").focus(), 60);
@@ -1690,14 +1628,12 @@ function openAdminPanel() {
   document.getElementById("ghBranch").value = gh.branch || "main";
   document.getElementById("ghToken").value = gh.token || "";
 
-  // Staff & Chips
   document.getElementById("admSup").value = (settings.staff.supervisors || []).join(", ");
   document.getElementById("admQc").value = (settings.staff.qc || []).join(", ");
   document.getElementById("admLeaders").value = (settings.staff.batchingLeaders || []).join(", ");
   document.getElementById("admRmActions").value = (settings.chips.rmRejectActions || []).join("\n");
   document.getElementById("admLocations").value = (settings.chips.locations || []).join(", ");
 
-  // PFO / PCO / Shared
   document.getElementById("pfoWoPrefix").value = settings.pfo.woPrefix;
   document.getElementById("pfoLotPrefix").value = settings.pfo.lotPrefix;
   document.getElementById("pfoPowderName").value = settings.pfo.powderName;
@@ -1714,8 +1650,31 @@ function openAdminPanel() {
 
   document.getElementById("setSharedWo").value = settings.shared.woPrefix || "PRD26-0";
   document.getElementById("setIgnorePrefixes").value = settings.shared.ignorePrefixes || "GL";
-  document.getElementById("setFontSize").value = settings.shared.fontSize || 10;
-  setModalColor(settings.shared.textColor || "#0077D4");
+  document.getElementById("setBatchMinDigits").value = settings.shared.batchMinDigits || 2;
+  setAdmModalColor(settings.shared.textColor || "#0077D4");
+
+  // Populate per-form font sizes in Admin
+  const fsHost = document.getElementById("admFontGrid");
+  fsHost.innerHTML = "";
+  Object.keys(FORM_DEFS).forEach(key => {
+    const cfg = FORM_DEFS[key];
+    const val = settings.fontSizes?.[key] ?? 9.5;
+    const div = document.createElement("div");
+    div.className = "field-grp";
+    div.innerHTML = `<label>${esc(cfg.shortCode)} Font (pt)</label><input type="number" min="6.5" max="13" step="0.5" data-adm-fs="${key}" value="${val}" />`;
+    fsHost.appendChild(div);
+  });
+
+  // Populate all editable field placeholder guides in Admin
+  const phHost = document.getElementById("admPlaceholderGrid");
+  phHost.innerHTML = "";
+  PLACEHOLDER_LABELS.forEach(([k, lbl]) => {
+    const val = settings.placeholders?.[k] ?? FALLBACK_SETTINGS.placeholders[k] ?? "";
+    const div = document.createElement("div");
+    div.className = "field-grp";
+    div.innerHTML = `<label>${esc(lbl)}</label><input type="text" data-adm-ph="${k}" value="${esc(val)}" />`;
+    phHost.appendChild(div);
+  });
 
   adminDraftOrder = [...settings.formOrder];
   renderAdminOrderList();
@@ -1740,16 +1699,10 @@ function renderAdminOrderList() {
     host.appendChild(row);
   });
   host.querySelectorAll("[data-move-up]").forEach(b => {
-    b.onclick = () => {
-      const i = parseInt(b.dataset.moveUp, 10);
-      if (i > 0) { [adminDraftOrder[i - 1], adminDraftOrder[i]] = [adminDraftOrder[i], adminDraftOrder[i - 1]]; renderAdminOrderList(); }
-    };
+    b.onclick = () => { const i = parseInt(b.dataset.moveUp, 10); if (i > 0) { [adminDraftOrder[i-1], adminDraftOrder[i]] = [adminDraftOrder[i], adminDraftOrder[i-1]]; renderAdminOrderList(); } };
   });
   host.querySelectorAll("[data-move-dn]").forEach(b => {
-    b.onclick = () => {
-      const i = parseInt(b.dataset.moveDn, 10);
-      if (i < adminDraftOrder.length - 1) { [adminDraftOrder[i + 1], adminDraftOrder[i]] = [adminDraftOrder[i], adminDraftOrder[i + 1]]; renderAdminOrderList(); }
-    };
+    b.onclick = () => { const i = parseInt(b.dataset.moveDn, 10); if (i < adminDraftOrder.length - 1) { [adminDraftOrder[i+1], adminDraftOrder[i]] = [adminDraftOrder[i], adminDraftOrder[i+1]]; renderAdminOrderList(); } };
   });
 }
 
@@ -1757,8 +1710,18 @@ function collectAdminSettingsFromModal() {
   const splitComma = (s) => s.split(",").map(x => x.trim()).filter(Boolean);
   const splitLines = (s) => s.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 
+  const fontSizes = { ...settings.fontSizes };
+  document.querySelectorAll("[data-adm-fs]").forEach(inp => {
+    fontSizes[inp.dataset.admFs] = parseFloat(inp.value) || 9.5;
+  });
+
+  const placeholders = { ...settings.placeholders };
+  document.querySelectorAll("[data-adm-ph]").forEach(inp => {
+    placeholders[inp.dataset.admPh] = inp.value;
+  });
+
   return {
-    configVersion: (Number(settings.configVersion) || 1) + 1,
+    configVersion: (Number(settings.configVersion) || 2) + 1,
     formOrder: [...adminDraftOrder],
     staff: {
       supervisors: splitComma(document.getElementById("admSup").value),
@@ -1785,11 +1748,13 @@ function collectAdminSettingsFromModal() {
       unitWt: document.getElementById("pcoUnitWt").value.trim().toUpperCase(),
       remarks: document.getElementById("pcoRemarks").value.trim()
     },
+    fontSizes,
+    placeholders,
     shared: {
       woPrefix: document.getElementById("setSharedWo").value.trim(),
       ignorePrefixes: document.getElementById("setIgnorePrefixes").value.trim().toUpperCase(),
-      fontSize: parseFloat(document.getElementById("setFontSize").value) || 10,
-      textColor: document.getElementById("setTextColor").value
+      batchMinDigits: Math.max(2, parseInt(document.getElementById("setBatchMinDigits").value, 10) || 2),
+      textColor: document.getElementById("admTextColor").value
     }
   };
 }
@@ -1799,7 +1764,7 @@ async function pushSettingsToGitHub() {
   const branch = document.getElementById("ghBranch").value.trim() || "main";
   const token = document.getElementById("ghToken").value.trim();
 
-  if (!repo || !repo.includes("/")) return showToast("Enter GitHub Owner/Repo (e.g. happievip/anbros-records) in the GitHub Sync tab.", "error");
+  if (!repo || !repo.includes("/")) return showToast("Enter GitHub Owner/Repo (e.g. mrmac07/Production-records) in the GitHub Sync tab.", "error");
   if (!token) return showToast("Enter your GitHub Personal Access Token in the GitHub Sync tab.", "error");
 
   saveGhCreds({ repo, branch, token });
@@ -1807,70 +1772,49 @@ async function pushSettingsToGitHub() {
   saveLocalSettings();
 
   const btn = document.getElementById("btnPushGitHub");
-  btn.disabled = true;
-  btn.textContent = "⏳ Pushing to GitHub…";
+  btn.disabled = true; btn.textContent = "⏳ Pushing to GitHub…";
 
   try {
     const apiUrl = `https://api.github.com/repos/${repo}/contents/config/settings.json`;
-    const headers = {
-      "Authorization": `Bearer ${token}`,
-      "Accept": "application/vnd.github+json",
-      "Content-Type": "application/json"
-    };
+    const headers = { "Authorization": `Bearer ${token}`, "Accept": "application/vnd.github+json", "Content-Type": "application/json" };
 
-    // 1. Get existing SHA (if file already exists)
     let sha = undefined;
     const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
-    if (getRes.ok) {
-      const info = await getRes.json();
-      sha = info.sha;
-    }
+    if (getRes.ok) { const info = await getRes.json(); sha = info.sha; }
 
-    // 2. Encode UTF-8 JSON to Base64 safely
     const jsonText = JSON.stringify(settings, null, 2) + "\n";
     const bytes = new TextEncoder().encode(jsonText);
-    let bin = "";
-    bytes.forEach(b => bin += String.fromCharCode(b));
-    const contentB64 = btoa(bin);
-
-    // 3. Commit updated config/settings.json
-    const putBody = {
-      message: `Admin settings update (v${settings.configVersion})`,
-      content: contentB64,
-      branch
-    };
+    let bin = ""; bytes.forEach(b => bin += String.fromCharCode(b));
+    const putBody = { message: `Admin settings update (v${settings.configVersion})`, content: btoa(bin), branch };
     if (sha) putBody.sha = sha;
 
     const putRes = await fetch(apiUrl, { method: "PUT", headers, body: JSON.stringify(putBody) });
-    if (!putRes.ok) {
-      const errData = await putRes.json().catch(() => ({}));
-      throw new Error(errData.message || `GitHub HTTP ${putRes.status}`);
-    }
+    if (!putRes.ok) { const errData = await putRes.json().catch(() => ({})); throw new Error(errData.message || `GitHub HTTP ${putRes.status}`); }
 
     document.getElementById("adminModal").classList.remove("open");
-    if (!currentFormKey) renderHomepage();
-    else { renderSidebar(); renderCurrentFormBody(); }
+    if (!currentFormKey) renderHomepage(); else { renderSidebar(); renderCurrentFormBody(); }
     showToast(`Pushed v${settings.configVersion} to GitHub! All users will sync automatically.`, "success");
   } catch (err) {
     console.error(err);
     showToast("GitHub Push failed: " + err.message, "error");
   } finally {
-    btn.disabled = false;
-    btn.textContent = "🚀 Save & Push to GitHub";
+    btn.disabled = false; btn.textContent = "🚀 Save & Push to GitHub";
   }
 }
 
 function switchAdminTab(tab) {
   document.querySelectorAll("#adminModal .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  ["order", "staff", "pfo", "pco", "shared", "github"].forEach(t => {
+  ["order", "staff", "pfo", "pco", "shared", "guides", "github"].forEach(t => {
     document.getElementById("admTab_" + t).classList.toggle("hidden", t !== tab);
   });
 }
 
-function setModalColor(hex) {
-  document.getElementById("setTextColor").value = hex;
-  document.getElementById("setColorHex").textContent = hex.toUpperCase();
-  document.querySelectorAll(".swatch-btn").forEach(b => b.classList.toggle("selected", b.dataset.color.toUpperCase() === hex.toUpperCase()));
+function setAdmModalColor(hex) {
+  document.getElementById("admTextColor").value = hex;
+  document.getElementById("admColorHex").textContent = hex.toUpperCase();
+  document.querySelectorAll("#adminModal .swatch-btn").forEach(b => {
+    b.classList.toggle("selected", b.dataset.color.toUpperCase() === hex.toUpperCase());
+  });
 }
 
 // ============================================================
@@ -1879,9 +1823,30 @@ function setModalColor(hex) {
 document.getElementById("btnToggleSidebar").onclick = () => document.getElementById("sidebar").classList.toggle("collapsed");
 document.getElementById("navHome").onclick = renderHomepage;
 document.getElementById("btnHome").onclick = renderHomepage;
-document.getElementById("navAdmin").onclick = () => openAdminTrigger(true);
-document.getElementById("btnHomeAdmin").onclick = () => openAdminTrigger(true);
-document.getElementById("btnSettings").onclick = () => openAdminTrigger(true);
+
+// Separate Settings (open to everyone) vs Admin (password protected)
+document.getElementById("navSettings").onclick = openGeneralSettings;
+document.getElementById("btnHomeSettings").onclick = openGeneralSettings;
+document.getElementById("btnSettings").onclick = openGeneralSettings;
+
+document.getElementById("navAdmin").onclick = openAdminTrigger;
+document.getElementById("btnHomeAdmin").onclick = openAdminTrigger;
+document.getElementById("btnEditorAdmin").onclick = openAdminTrigger;
+
+// General Settings modal controls
+document.querySelectorAll("#generalSettingsModal .swatch-btn").forEach(b => b.onclick = () => setGenModalColor(b.dataset.color));
+document.getElementById("genTextColor").oninput = (e) => setGenModalColor(e.target.value);
+document.getElementById("btnCloseGenSettings").onclick = () => document.getElementById("generalSettingsModal").classList.remove("open");
+document.getElementById("btnSaveGenSettings").onclick = () => {
+  applyTheme(document.getElementById("genThemeSelect").value);
+  settings.shared.textColor = document.getElementById("genTextColor").value;
+  document.querySelectorAll("[data-gen-fs]").forEach(inp => {
+    settings.fontSizes[inp.dataset.genFs] = parseFloat(inp.value) || 9.5;
+  });
+  saveLocalSettings();
+  document.getElementById("generalSettingsModal").classList.remove("open");
+  showToast("General settings saved locally!", "success");
+};
 
 // Admin password modal
 document.getElementById("btnVerifyPass").onclick = () => {
@@ -1889,71 +1854,43 @@ document.getElementById("btnVerifyPass").onclick = () => {
     adminUnlocked = true;
     document.getElementById("adminPassModal").classList.remove("open");
     openAdminPanel();
-  } else {
-    showToast("Incorrect password.", "error");
-  }
+  } else showToast("Incorrect password.", "error");
 };
-document.getElementById("adminPassInput").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") document.getElementById("btnVerifyPass").click();
-});
+document.getElementById("adminPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("btnVerifyPass").click(); });
 document.getElementById("btnClosePass").onclick = () => document.getElementById("adminPassModal").classList.remove("open");
 
 // Admin modal controls
 document.querySelectorAll("#adminModal .tab-btn").forEach(b => b.onclick = () => switchAdminTab(b.dataset.tab));
-document.querySelectorAll(".swatch-btn").forEach(b => b.onclick = () => setModalColor(b.dataset.color));
-document.getElementById("setTextColor").oninput = (e) => setModalColor(e.target.value);
+document.querySelectorAll("#adminModal .swatch-btn").forEach(b => b.onclick = () => setAdmModalColor(b.dataset.color));
+document.getElementById("admTextColor").oninput = (e) => setAdmModalColor(e.target.value);
 document.getElementById("btnCloseAdmin").onclick = () => document.getElementById("adminModal").classList.remove("open");
-
 document.getElementById("btnSaveLocal").onclick = () => {
   settings = collectAdminSettingsFromModal();
   saveLocalSettings();
   document.getElementById("adminModal").classList.remove("open");
-  if (!currentFormKey) renderHomepage();
-  else { renderSidebar(); renderCurrentFormBody(); }
-  showToast("Saved settings locally!", "success");
+  if (!currentFormKey) renderHomepage(); else { renderSidebar(); renderCurrentFormBody(); }
+  showToast("Admin settings saved locally!", "success");
 };
 document.getElementById("btnPushGitHub").onclick = pushSettingsToGitHub;
 document.getElementById("btnCopySettingsJson").onclick = async () => {
-  const s = collectAdminSettingsFromModal();
-  try {
-    await navigator.clipboard.writeText(JSON.stringify(s, null, 2));
-    showToast("Copied settings.json to clipboard!", "success");
-  } catch { showToast("Copy failed.", "error"); }
+  try { await navigator.clipboard.writeText(JSON.stringify(collectAdminSettingsFromModal(), null, 2)); showToast("Copied settings.json to clipboard!", "success"); }
+  catch { showToast("Copy failed.", "error"); }
 };
 
 // Resume / New modal
-document.getElementById("btnResumeContinue").onclick = () => {
-  document.getElementById("resumeModal").classList.remove("open");
-  if (pendingFormKey) openEditor(pendingFormKey, false);
-};
-document.getElementById("btnResumeNew").onclick = () => {
-  document.getElementById("resumeModal").classList.remove("open");
-  if (pendingFormKey) openEditor(pendingFormKey, true);
-};
+document.getElementById("btnResumeContinue").onclick = () => { document.getElementById("resumeModal").classList.remove("open"); if (pendingFormKey) openEditor(pendingFormKey, false); };
+document.getElementById("btnResumeNew").onclick = () => { document.getElementById("resumeModal").classList.remove("open"); if (pendingFormKey) openEditor(pendingFormKey, true); };
 document.getElementById("btnCloseResume").onclick = () => document.getElementById("resumeModal").classList.remove("open");
 
 // Preview & Download
 document.getElementById("btnPreview").onclick = handlePreviewPdf;
 document.getElementById("btnDownload").onclick = handleDownloadPdf;
 document.getElementById("btnPreviewDownload").onclick = handleDownloadPdf;
-document.getElementById("btnClosePreview").onclick = () => {
-  document.getElementById("previewModal").classList.remove("open");
-  document.getElementById("previewFrame").src = "about:blank";
-};
+document.getElementById("btnClosePreview").onclick = () => { document.getElementById("previewModal").classList.remove("open"); document.getElementById("previewFrame").src = "about:blank"; };
 
 // Filename & Reset
-document.getElementById("btnAutoName").onclick = () => {
-  if (!formState) return;
-  formState.manualFilename = false;
-  updateAutoFileName(true);
-  showToast("Filename updated!", "success");
-};
-document.getElementById("fileNameInput").addEventListener("input", (e) => {
-  if (!formState) return;
-  formState.filename = e.target.value;
-  formState.manualFilename = true;
-  saveFormState();
-});
+document.getElementById("btnAutoName").onclick = () => { if (!formState) return; formState.manualFilename = false; updateAutoFileName(true); showToast("Filename updated!", "success"); };
+document.getElementById("fileNameInput").addEventListener("input", (e) => { if (!formState) return; formState.filename = e.target.value; formState.manualFilename = true; saveFormState(); });
 document.getElementById("btnReset").onclick = () => {
   if (!currentFormKey) return;
   if (!confirm(`Reset ${FORM_DEFS[currentFormKey].title} to a fresh blank form?`)) return;
@@ -1961,7 +1898,7 @@ document.getElementById("btnReset").onclick = () => {
   showToast("Form reset.", "success");
 };
 
-// Multi-Theme Sync
+// Theme Sync
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(STORAGE_THEME_KEY, t);
@@ -1969,12 +1906,10 @@ function applyTheme(t) {
 }
 document.querySelectorAll(".theme-select").forEach(s => s.onchange = (e) => applyTheme(e.target.value));
 
-// Close modals on backdrop click
-["resumeModal", "previewModal", "adminPassModal", "adminModal"].forEach(id => {
+["resumeModal", "previewModal", "generalSettingsModal", "adminPassModal", "adminModal"].forEach(id => {
   document.getElementById(id).onclick = (e) => { if (e.target.id === id) e.target.classList.remove("open"); };
 });
 
-// Boot
 (function init() {
   applyTheme(localStorage.getItem(STORAGE_THEME_KEY) || "light");
   applyFillColor();

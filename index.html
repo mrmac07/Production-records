@@ -28,7 +28,8 @@
       <div class="nav-section-lbl">Production &amp; QC Forms</div>
       <div id="sidebarFormsNav"></div>
       <div class="nav-section-lbl">System</div>
-      <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin &amp; Settings</span></button>
+      <button type="button" class="nav-item" id="navSettings">⚙️ <span>Settings</span></button>
+      <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin Panel</span></button>
     </nav>
 
     <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD</div>
@@ -54,6 +55,7 @@
           <option value="emerald">🌿 Emerald Lab</option>
           <option value="sand">🌅 Warm Sand</option>
         </select>
+        <button type="button" class="btn" id="btnHomeSettings">⚙️ Settings</button>
         <button type="button" class="btn btn-primary" id="btnHomeAdmin">🔐 Admin</button>
       </div>
 
@@ -66,14 +68,8 @@
 
         <button type="button" class="btn" id="btnImportPdf" title="Reload a saved PFO/PCO PDF">📂 Import PDF</button>
         <button type="button" class="btn" id="btnPreview">👁️ Preview PDF</button>
-        <button type="button" class="btn" id="btnSettings">⚙️ Admin</button>
-        <select class="theme-select" title="Theme">
-          <option value="light">☀️ Light</option>
-          <option value="dark">🌙 Dark</option>
-          <option value="ocean">🌊 Ocean</option>
-          <option value="emerald">🌿 Emerald</option>
-          <option value="sand">🌅 Sand</option>
-        </select>
+        <button type="button" class="btn" id="btnSettings" title="General Settings (Theme, Color, Font Sizes)">⚙️ Settings</button>
+        <button type="button" class="btn" id="btnEditorAdmin" title="Admin Global Customization">🔐 Admin</button>
         <button type="button" class="btn btn-danger" id="btnReset">🗑️ Reset</button>
         <button type="button" class="btn btn-primary" id="btnDownload">⬇️ Download PDF</button>
       </div>
@@ -136,6 +132,45 @@
   </div>
 </div>
 
+<!-- GENERAL SETTINGS MODAL (Open to everyone — Local Customization) -->
+<div class="modal-backdrop" id="generalSettingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>⚙️ General Settings (Saved Locally)</h2>
+      <button type="button" class="btn btn-sm" id="btnCloseGenSettings">✕</button>
+    </div>
+    <div class="modal-scroll">
+      <div class="modal-body">
+        <div class="field-grp full">
+          <label>App Theme</label>
+          <select id="genThemeSelect" class="theme-select" style="padding:8px 10px;font-size:13px;">
+            <option value="light">☀️ Clean Light</option>
+            <option value="dark">🌙 Midnight Dark</option>
+            <option value="ocean">🌊 Ocean Blue</option>
+            <option value="emerald">🌿 Emerald Lab</option>
+            <option value="sand">🌅 Warm Sand</option>
+          </select>
+        </div>
+        <div class="field-grp full">
+          <label>PDF Ink Color</label>
+          <div class="color-row">
+            <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
+            <button type="button" class="swatch-btn" data-color="#3F99DF" style="background:#3F99DF">#3F99DF (Soft Sky)</button>
+            <input type="color" id="genTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
+            <code id="genColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
+          </div>
+        </div>
+        <div class="field-grp full"><label style="margin-top:4px;">Separate Font Size per Record (pt)</label></div>
+        <div id="genFontGrid" style="display:contents;"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <small style="color:var(--muted);">Applies only to this browser. Use 🔐 Admin to push defaults to everyone.</small>
+      <button type="button" class="btn btn-primary" id="btnSaveGenSettings">Save Settings</button>
+    </div>
+  </div>
+</div>
+
 <!-- ADMIN PASSWORD MODAL -->
 <div class="modal-backdrop" id="adminPassModal">
   <div class="modal modal-sm">
@@ -157,16 +192,17 @@
 <div class="modal-backdrop" id="adminModal">
   <div class="modal">
     <div class="modal-head">
-      <h2>🔐 Admin Panel &amp; Global Settings</h2>
+      <h2>🔐 Admin Panel — Full Global Customization</h2>
       <button type="button" class="btn btn-sm" id="btnCloseAdmin">✕</button>
     </div>
 
     <div class="modal-tabs">
-      <button type="button" class="tab-btn active" data-tab="order">🗂️ Form Order</button>
+      <button type="button" class="tab-btn active" data-tab="order">🗂️ Order</button>
       <button type="button" class="tab-btn" data-tab="staff">👥 Staff &amp; Chips</button>
       <button type="button" class="tab-btn" data-tab="pfo">PFO</button>
       <button type="button" class="tab-btn" data-tab="pco">PCO</button>
-      <button type="button" class="tab-btn" data-tab="shared">🎨 PDF &amp; Shared</button>
+      <button type="button" class="tab-btn" data-tab="shared">🎨 Fonts &amp; Shared</button>
+      <button type="button" class="tab-btn" data-tab="guides">💬 Field Guides</button>
       <button type="button" class="tab-btn" data-tab="github">🚀 GitHub Sync</button>
     </div>
 
@@ -179,26 +215,11 @@
 
       <!-- Staff & Chips Tab -->
       <div class="modal-body hidden" id="admTab_staff">
-        <div class="field-grp full">
-          <label>Production Supervisors (comma-separated)</label>
-          <input type="text" id="admSup" />
-        </div>
-        <div class="field-grp full">
-          <label>QC Staff (comma-separated)</label>
-          <input type="text" id="admQc" />
-        </div>
-        <div class="field-grp full">
-          <label>Batching Leaders (comma-separated)</label>
-          <input type="text" id="admLeaders" />
-        </div>
-        <div class="field-grp full">
-          <label>Locations Quick Chips (comma-separated)</label>
-          <input type="text" id="admLocations" />
-        </div>
-        <div class="field-grp full">
-          <label>Rejected Raw Material — Quick Action Chips (one per line)</label>
-          <textarea id="admRmActions" rows="4"></textarea>
-        </div>
+        <div class="field-grp full"><label>Production Supervisors (comma-separated)</label><input type="text" id="admSup" /></div>
+        <div class="field-grp full"><label>QC Staff (comma-separated)</label><input type="text" id="admQc" /></div>
+        <div class="field-grp full"><label>Batching Leaders (comma-separated)</label><input type="text" id="admLeaders" /></div>
+        <div class="field-grp full"><label>Locations Quick Chips (comma-separated)</label><input type="text" id="admLocations" /></div>
+        <div class="field-grp full"><label>Rejected Raw Material — Quick Action Chips (one per line)</label><textarea id="admRmActions" rows="4"></textarea></div>
       </div>
 
       <!-- PFO Tab -->
@@ -221,23 +242,30 @@
         <div class="field-grp full"><label>PCO Default Remarks</label><textarea id="pcoRemarks" rows="2"></textarea></div>
       </div>
 
-      <!-- Shared Tab -->
+      <!-- Fonts & Shared Tab -->
       <div class="modal-body hidden" id="admTab_shared">
         <div class="field-grp"><label>Default W/O Prefix (Other Forms)</label><input type="text" id="setSharedWo" /></div>
-        <div class="field-grp"><label>PDF Text Font Size (pt)</label><input type="number" id="setFontSize" min="7" max="12" step="0.5" /></div>
+        <div class="field-grp"><label>Batch Record Min Digits (e.g. 2 = 01)</label><input type="number" id="setBatchMinDigits" min="2" max="4" step="1" /></div>
+        <div class="field-grp full"><label>Omit Prefixes in PFO/PCO Composition (comma-separated)</label><input type="text" id="setIgnorePrefixes" /></div>
         <div class="field-grp full">
-          <label>Omit Prefixes in PFO/PCO Composition (comma-separated)</label>
-          <input type="text" id="setIgnorePrefixes" />
-        </div>
-        <div class="field-grp full">
-          <label>PDF Ink Color</label>
+          <label>Default PDF Ink Color</label>
           <div class="color-row">
             <button type="button" class="swatch-btn" data-color="#0077D4" style="background:#0077D4">#0077D4 (Deep Ink)</button>
             <button type="button" class="swatch-btn" data-color="#3F99DF" style="background:#3F99DF">#3F99DF (Soft Sky)</button>
-            <input type="color" id="setTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
-            <code id="setColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
+            <input type="color" id="admTextColor" style="width:44px;height:34px;padding:2px;cursor:pointer;" />
+            <code id="admColorHex" style="font-size:12px;font-weight:700;">#0077D4</code>
           </div>
         </div>
+        <div class="field-grp full"><label style="margin-top:4px;">Separate Default Font Size per Record (pt — pushes to all users)</label></div>
+        <div id="admFontGrid" style="display:contents;"></div>
+      </div>
+
+      <!-- Editable Field Guides (Placeholders) Tab -->
+      <div class="modal-body hidden" id="admTab_guides">
+        <div class="field-grp full">
+          <small style="color:var(--muted);">Customize the placeholder typing guides shown inside inputs (e.g. <code>e.g. /12/2026 or blank</code>, <code>e.g. Plain Bag GL MPF</code>). Push to GitHub to update for everyone.</small>
+        </div>
+        <div id="admPlaceholderGrid" style="display:contents;"></div>
       </div>
 
       <!-- GitHub Sync Tab -->
@@ -247,18 +275,9 @@
             Configure once to push global changes directly to <code>config/settings.json</code> in your GitHub repo. Your token stays strictly in this browser.
           </small>
         </div>
-        <div class="field-grp full">
-          <label>GitHub Owner / Repository</label>
-          <input type="text" id="ghRepo" placeholder="e.g. happievip/anbros-records" />
-        </div>
-        <div class="field-grp">
-          <label>Branch</label>
-          <input type="text" id="ghBranch" placeholder="main" />
-        </div>
-        <div class="field-grp full">
-          <label>GitHub Fine-Grained Personal Access Token (Contents: Read &amp; Write)</label>
-          <input type="password" id="ghToken" placeholder="github_pat_…" />
-        </div>
+        <div class="field-grp full"><label>GitHub Owner / Repository</label><input type="text" id="ghRepo" placeholder="e.g. mrmac07/Production-records" /></div>
+        <div class="field-grp"><label>Branch</label><input type="text" id="ghBranch" placeholder="main" /></div>
+        <div class="field-grp full"><label>GitHub Fine-Grained Personal Access Token (Contents: Read &amp; Write)</label><input type="password" id="ghToken" placeholder="github_pat_…" /></div>
       </div>
     </div>
 
