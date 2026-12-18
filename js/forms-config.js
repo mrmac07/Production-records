@@ -1,82 +1,158 @@
 // ============================================================
-// ANBROS Production Records Suite (v2) — All 7 Forms & Exact Coordinates
+// ANBROS Production Records Suite (v3) — All 7 Forms & Exact Coordinates
 // ============================================================
 const FALLBACK_SETTINGS = {
-  configVersion: 2,
-  formOrder: ["pfo", "pco", "rm_balance", "rm_reject", "batch_l1", "fg_reject", "overtails"],
-  staff: {
-    supervisors: ["Anson", "Chi Hui", "Balaji"],
-    qc: ["Mohanraj", "Kishore", "Hana"],
-    batchingLeaders: ["Arjun", "Naveen"]
+  "configVersion": 4,
+  "formOrder": [
+    "pfo",
+    "pco",
+    "rm_balance",
+    "rm_reject",
+    "batch_l1",
+    "fg_reject",
+    "overtails"
+  ],
+  "staff": {
+    "supervisors": [
+      "Anson",
+      "Chi Hui",
+      "Balaji"
+    ],
+    "qc": [
+      "Mohanraj",
+      "Kishore",
+      "Hana"
+    ],
+    "batchingLeaders": [
+      "Arjun",
+      "Naveen"
+    ]
   },
-  chips: {
-    rmRejectActions: [
+  "chips": {
+    "rmRejectActions": [
       "Unfit, dispose immediately with management's approval",
       "Unfit, sell to third party.",
       "Torn, keep in 5PW"
     ],
-    locations: ["5P", "5PW"]
+    "locations": [
+      "5P",
+      "5PW"
+    ]
   },
-  pfo: {
-    woPrefix: "PRD26-0",
-    lotPrefix: "PFO-",
-    powderName: "SWP",
-    lotNo: "A8453H",
-    unitWt: "25",
-    remarks: "Others, Keep in 5P. Reserved for micro test."
+  "pfo": {
+    "woPrefix": "PRD26-0",
+    "lotPrefix": "PFO-",
+    "powderName": "SWP",
+    "lotNo": "A8453H",
+    "unitWt": "25",
+    "remarks": "Others, Keep in 5P. Reserved for micro test."
   },
-  pco: {
-    woPrefix: "PRD26-0",
-    lotPrefix: "PCO-",
-    powderName: "SWP",
-    lotNo: "A8453H",
-    unitWt: "25",
-    remarks: "Others, Keep in 5P. Reserved for next flush out."
+  "pco": {
+    "woPrefix": "PRD26-0",
+    "lotPrefix": "PCO-",
+    "powderName": "SWP",
+    "lotNo": "A8453H",
+    "unitWt": "25",
+    "remarks": "Others, Keep in 5P. Reserved for next flush out."
   },
-  fontSizes: {
-    pfo: 10,
-    pco: 10,
-    rm_balance: 9,
-    rm_reject: 8.5,
-    batch_l1: 9,
-    fg_reject: 9,
-    overtails: 9
+  "fontSizes": {
+    "pfo": 14,
+    "pco": 14,
+    "rm_balance": 14,
+    "rm_reject": 14,
+    "batch_l1": 14,
+    "fg_reject": 14,
+    "overtails": 14
   },
-  placeholders: {
-    pfo_time: "10:15 pm",
-    pfo_prevProd: "GL-WPC",
-    pfo_nextProd: "GL SMP",
-    rmBal_date: "DD-MM-YYYY",
-    rmBal_wo: "PRD26-0858",
-    rmBal_product: "e.g. GL-MPF",
-    rmBal_material: "Raw material name",
-    rmBal_good: "e.g. 08 -> 08 Bags",
-    rmRej_date: "DD.MM.YYYY",
-    rmRej_wo: "PRD26-0846",
-    rmRej_po: "e.g. 00527B1",
-    rmRej_product: "e.g. WHOLE MILK POWDER",
-    rmRej_reg: "Optional",
-    batch_date: "e.g. /12/2026 or blank",
-    batch_wo: "PRD26-0858",
-    batch_product: "e.g. Plain Bag GL MPF",
-    batch_code: "e.g. REG12108B",
-    batch_lot: "Lot No(s)",
-    batch_desc: "Raw material description",
-    fgRej_date: "DD.MM.YYYY",
-    fgRej_wo: "PRD26-0359",
-    fgRej_product: "e.g. AMPEC STOCKFOOD",
-    fgRej_lot: "e.g. REG11621B019",
-    over_wo: "PRD26-0475",
-    over_product: "e.g. GoldLeaf SMP",
-    over_lot: "PSO-1179"
+  "prefixes": {
+    "rmBal_wo": "PRD26-0",
+    "rmBal_product": "",
+    "rmBal_location": "",
+    "rmRej_wo": "",
+    "rmRej_po": "",
+    "rmRej_product": "",
+    "rmRej_reg": "",
+    "rmRej_location": "",
+    "batch_date": "",
+    "batch_wo": "PRD26-0",
+    "batch_product": "",
+    "batch_code": "",
+    "batch_unitWt": "",
+    "fgRej_wo": "PRD26-0",
+    "fgRej_product": "",
+    "fgRej_lot": "",
+    "fgRej_unitWt": "",
+    "over_wo": "",
+    "over_product": "",
+    "over_lot": "",
+    "over_noBag": "",
+    "over_action": "",
+    "over_remarks": "",
+    "over_approvedMgt": ""
   },
-  shared: {
-    woPrefix: "PRD26-0",
-    ignorePrefixes: "GL",
-    textColor: "#0077D4",
-    batchMinDigits: 2
+  "placeholders": {
+    "pfo_time": "10:15 pm",
+    "pfo_prevProd": "GL-WPC",
+    "pfo_nextProd": "GL SMP",
+    "rmBal_date": "DD-MM-YYYY",
+    "rmBal_wo": "PRD26-0858",
+    "rmBal_product": "e.g. GL-MPF",
+    "rmBal_material": "Raw material name",
+    "rmBal_good": "e.g. 08 -> 08 Bags",
+    "rmRej_date": "DD.MM.YYYY",
+    "rmRej_wo": "PRD26-0846",
+    "rmRej_po": "e.g. 00527B1",
+    "rmRej_product": "e.g. WHOLE MILK POWDER",
+    "rmRej_reg": "Optional",
+    "batch_date": "e.g. /12/2026 or blank",
+    "batch_wo": "PRD26-0858",
+    "batch_product": "e.g. Plain Bag GL MPF",
+    "batch_code": "e.g. REG12108B",
+    "batch_lot": "Lot No(s)",
+    "batch_desc": "Raw material description",
+    "fgRej_date": "DD.MM.YYYY",
+    "fgRej_wo": "PRD26-0359",
+    "fgRej_product": "e.g. AMPEC STOCKFOOD",
+    "fgRej_lot": "e.g. REG11621B019",
+    "over_wo": "PRD26-0475",
+    "over_product": "e.g. GoldLeaf SMP",
+    "over_lot": "PSO-1179"
+  },
+  "shared": {
+    "woPrefix": "PRD26-0",
+    "ignorePrefixes": "GL",
+    "textColor": "#0077D4",
+    "textWeight": "medium",
+    "batchMinDigits": 2
   }
 };
+
+const PREFIX_LABELS = [
+  ["rmBal_wo", "RM Balance — Work Order Prefix"],
+  ["rmBal_product", "RM Balance — Finished Product Prefix"],
+  ["rmBal_location", "RM Balance — Default Location"],
+  ["rmRej_wo", "RM Reject — Work Order Prefix"],
+  ["rmRej_po", "RM Reject — PO No. Prefix"],
+  ["rmRej_product", "RM Reject — Finished Product Prefix"],
+  ["rmRej_reg", "RM Reject — REG No. Prefix"],
+  ["rmRej_location", "RM Reject — Default Location"],
+  ["batch_date", "Batch L1 — Batching Date Prefix (e.g. /12/2026)"],
+  ["batch_wo", "Batch L1 — Work Order Prefix"],
+  ["batch_product", "Batch L1 — Finished Product Name Prefix"],
+  ["batch_code", "Batch L1 — Finished Product Code Prefix"],
+  ["batch_unitWt", "Batch L1 — Default Row Unit Wt"],
+  ["fgRej_wo", "FG Reject — Work Order Prefix"],
+  ["fgRej_product", "FG Reject — Finished Product Prefix"],
+  ["fgRej_lot", "FG Reject — Lot No. Prefix"],
+  ["fgRej_unitWt", "FG Reject — Default Unit Wt"],
+  ["over_wo", "Overtails — Work Order Prefix"],
+  ["over_product", "Overtails — Product Name Prefix"],
+  ["over_lot", "Overtails — PSO Lot No. Prefix"],
+  ["over_noBag", "Overtails — Default No. of Bag"],
+  ["over_action", "Overtails — Default Action"],
+  ["over_remarks", "Overtails — Default Remarks"],
+  ["over_approvedMgt", "Overtails — Default Management Note"]
+];
 
 const PLACEHOLDER_LABELS = [
   ["pfo_time", "PFO / PCO — Time Guide"],

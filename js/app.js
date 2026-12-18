@@ -1,10 +1,10 @@
 // ============================================================
 // ANBROS Production Records Suite (v2) — Main App Controller
 // ============================================================
-const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v2";
+const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v4";
 const STORAGE_THEME_KEY    = "anbros_suite_theme_v2";
 const STORAGE_GH_KEY       = "anbros_suite_gh_admin_v1";
-const STORAGE_STATE_PREFIX = "anbros_suite_state_v2_";
+const STORAGE_STATE_PREFIX = "anbros_suite_state_v4_";
 const ADMIN_PASSWORD       = "Mohan";
 
 const PFO_COL_GROUPS = [
@@ -28,6 +28,7 @@ let adminDraftOrder = [];
 function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
 function esc(v) { return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function ph(key) { return esc((settings.placeholders && settings.placeholders[key] !== undefined) ? settings.placeholders[key] : (FALLBACK_SETTINGS.placeholders[key] || "")); }
+function pf(key) { return (settings.prefixes && settings.prefixes[key] !== undefined) ? settings.prefixes[key] : (FALLBACK_SETTINGS.prefixes[key] || ""); }
 
 function getTodayStr() {
   const d = new Date();
@@ -54,6 +55,7 @@ function mergeSettings(base, incoming) {
     pfo: { ...base.pfo, ...(incoming.pfo || {}) },
     pco: { ...base.pco, ...(incoming.pco || {}) },
     fontSizes: { ...base.fontSizes, ...(incoming.fontSizes || {}) },
+    prefixes: { ...base.prefixes, ...(incoming.prefixes || {}) },
     placeholders: { ...base.placeholders, ...(incoming.placeholders || {}) },
     shared: { ...base.shared, ...(incoming.shared || {}) }
   };
@@ -211,11 +213,11 @@ function createPfoPcoRow(active, formKey) {
 }
 
 function createBlankRowForType(type) {
-  if (type === "rm_balance") return { sn: "", material: "", lotNo: "", good: "", damage: "", unitWt: "", totalWt: "", location: "", remarks: "" };
-  if (type === "rm_reject")  return { sn: "", desc: "", groupNo: "", lotNo: "", qty: "", unitWt: "", location: "", defect: "", action: "" };
-  if (type === "batch_l1")   return { groupNo: "", lotNo: "", desc: "", preWeigh: false, unitWt: "", qtyBag: "", totalAmt: "" };
-  if (type === "fg_reject")  return { sn: "", lotNo: "", qty: "", unitWt: "", defect: "", action: "" };
-  if (type === "overtails")  return { sn: "", date: "", shift: "", unitWt: "", noBag: "", action: "", checkedSup: "", psoLot: "", remarks: "" };
+  if (type === "rm_balance") return { sn: "", material: "", lotNo: "", good: "", damage: "", unitWt: "", totalWt: "", location: pf("rmBal_location"), remarks: "" };
+  if (type === "rm_reject")  return { sn: "", desc: "", groupNo: "", lotNo: "", qty: "", unitWt: "", location: pf("rmRej_location"), defect: "", action: "" };
+  if (type === "batch_l1")   return { groupNo: "", lotNo: "", desc: "", preWeigh: false, unitWt: pf("batch_unitWt"), qtyBag: "", totalAmt: "" };
+  if (type === "fg_reject")  return { sn: "", lotNo: pf("fgRej_lot"), qty: "", unitWt: pf("fgRej_unitWt"), defect: "", action: "" };
+  if (type === "overtails")  return { sn: "", date: "", shift: "", unitWt: "", noBag: pf("over_noBag"), action: pf("over_action"), checkedSup: "", psoLot: pf("over_lot"), remarks: pf("over_remarks") };
   return {};
 }
 
@@ -231,36 +233,35 @@ function createFreshState(formKey) {
   if (cfg.type === "rm_balance") {
     return {
       filename: "", manualFilename: false,
-      meta: { recordDate: getTodayStr(), workOrder: woPref, product: "", leader: "", supervisor: "", qc: "" },
+      meta: { recordDate: getTodayStr(), workOrder: pf("rmBal_wo") || woPref, product: pf("rmBal_product"), leader: "", supervisor: "", qc: "" },
       rows: Array.from({ length: 5 }, () => createBlankRowForType("rm_balance"))
     };
   }
   if (cfg.type === "rm_reject") {
     return {
       filename: "", manualFilename: false,
-      meta: { date: getTodayStr(), workOrder: "", poNo: "", product: "", regNo: "", handedBy: "", checkedQc: "" },
+      meta: { date: getTodayStr(), workOrder: pf("rmRej_wo"), poNo: pf("rmRej_po"), product: pf("rmRej_product"), regNo: pf("rmRej_reg"), handedBy: "", checkedQc: "" },
       rows: Array.from({ length: 4 }, () => createBlankRowForType("rm_reject"))
     };
   }
   if (cfg.type === "batch_l1") {
     return {
       filename: "", manualFilename: false,
-      // Default shift: 1st Shift
-      meta: { batchFrom: "", batchTo: "", shiftNo: "1st Shift", batchDate: "", workOrder: woPref, product: "", prodCode: "" },
+      meta: { batchFrom: "", batchTo: "", shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code") },
       rows: Array.from({ length: 8 }, () => createBlankRowForType("batch_l1"))
     };
   }
   if (cfg.type === "fg_reject") {
     return {
       filename: "", manualFilename: false,
-      meta: { date: getTodayStr(), workOrder: woPref, product: "", handedBy: "", verifiedQc: "" },
+      meta: { date: getTodayStr(), workOrder: pf("fgRej_wo") || woPref, product: pf("fgRej_product"), handedBy: "", verifiedQc: "" },
       rows: Array.from({ length: 4 }, () => createBlankRowForType("fg_reject"))
     };
   }
   if (cfg.type === "overtails") {
     return {
       filename: "", manualFilename: false,
-      meta: { workOrder: "", product: "", verifiedQc: "", approvedMgt: "" },
+      meta: { workOrder: pf("over_wo"), product: pf("over_product"), verifiedQc: "", approvedMgt: pf("over_approvedMgt") },
       rows: Array.from({ length: 4 }, () => createBlankRowForType("overtails"))
     };
   }
@@ -301,15 +302,16 @@ function getSavedDraftInfo(formKey) {
       return { hasDraft: mod, label: lots.length ? `${cfg.lotCode}-${lots.join(", ")}` : `${active.length} active row${active.length > 1 ? "s" : ""}` };
     }
 
-    const filledRows = saved.rows.filter(r => Object.entries(r).some(([k, v]) => k !== "sn" && k !== "preWeigh" && String(v || "").trim() !== "" || (k === "preWeigh" && v === true)));
-    const woPref = (settings.shared.woPrefix || "PRD26-0").trim();
+    const fresh = createFreshState(formKey);
+    const blankRow = createBlankRowForType(cfg.type);
+    const filledRows = saved.rows.filter(r => Object.entries(r).some(([k, v]) => {
+      if (k === "sn") return false;
+      if (k === "preWeigh") return v === true;
+      return String(v || "").trim() !== String(blankRow[k] || "").trim();
+    }));
     const metaChanged = Object.entries(saved.meta || {}).some(([k, v]) => {
-      const val = String(v || "").trim();
-      if (!val) return false;
       if (k === "recordDate" || k === "date") return false;
-      if (k === "workOrder" && val === woPref) return false;
-      if (cfg.type === "batch_l1" && k === "shiftNo" && val === "1st Shift") return false;
-      return true;
+      return String(v || "").trim() !== String(fresh.meta[k] || "").trim();
     });
 
     if (filledRows.length > 0 || metaChanged) {
@@ -1580,18 +1582,19 @@ document.getElementById("importPdfInput").onchange = async (e) => {
 // ============================================================
 function openGeneralSettings() {
   document.getElementById("genThemeSelect").value = localStorage.getItem(STORAGE_THEME_KEY) || "light";
+  document.getElementById("genTextWeight").value = settings.shared.textWeight || "medium";
   setGenModalColor(settings.shared.textColor || "#0077D4");
 
   const host = document.getElementById("genFontGrid");
   host.innerHTML = "";
   settings.formOrder.forEach(key => {
     const cfg = FORM_DEFS[key];
-    const val = settings.fontSizes?.[key] ?? 9.5;
+    const val = settings.fontSizes?.[key] ?? 14;
     const div = document.createElement("div");
     div.className = "field-grp";
     div.innerHTML = `
       <label>${esc(cfg.shortCode)} Font Size (pt)</label>
-      <input type="number" min="6.5" max="13" step="0.5" data-gen-fs="${key}" value="${val}" />
+      <input type="number" min="6.5" max="24" step="0.5" data-gen-fs="${key}" value="${val}" />
     `;
     host.appendChild(div);
   });
@@ -1651,6 +1654,7 @@ function openAdminPanel() {
   document.getElementById("setSharedWo").value = settings.shared.woPrefix || "PRD26-0";
   document.getElementById("setIgnorePrefixes").value = settings.shared.ignorePrefixes || "GL";
   document.getElementById("setBatchMinDigits").value = settings.shared.batchMinDigits || 2;
+  document.getElementById("admTextWeight").value = settings.shared.textWeight || "medium";
   setAdmModalColor(settings.shared.textColor || "#0077D4");
 
   // Populate per-form font sizes in Admin
@@ -1658,11 +1662,22 @@ function openAdminPanel() {
   fsHost.innerHTML = "";
   Object.keys(FORM_DEFS).forEach(key => {
     const cfg = FORM_DEFS[key];
-    const val = settings.fontSizes?.[key] ?? 9.5;
+    const val = settings.fontSizes?.[key] ?? 14;
     const div = document.createElement("div");
     div.className = "field-grp";
-    div.innerHTML = `<label>${esc(cfg.shortCode)} Font (pt)</label><input type="number" min="6.5" max="13" step="0.5" data-adm-fs="${key}" value="${val}" />`;
+    div.innerHTML = `<label>${esc(cfg.shortCode)} Font (pt)</label><input type="number" min="6.5" max="24" step="0.5" data-adm-fs="${key}" value="${val}" />`;
     fsHost.appendChild(div);
+  });
+
+  // Populate all editable field prefixes in Admin
+  const pfHost = document.getElementById("admPrefixGrid");
+  pfHost.innerHTML = "";
+  PREFIX_LABELS.forEach(([k, lbl]) => {
+    const val = settings.prefixes?.[k] ?? FALLBACK_SETTINGS.prefixes[k] ?? "";
+    const div = document.createElement("div");
+    div.className = "field-grp";
+    div.innerHTML = `<label>${esc(lbl)}</label><input type="text" data-adm-pf="${k}" value="${esc(val)}" placeholder="Leave blank for none" />`;
+    pfHost.appendChild(div);
   });
 
   // Populate all editable field placeholder guides in Admin
@@ -1712,7 +1727,12 @@ function collectAdminSettingsFromModal() {
 
   const fontSizes = { ...settings.fontSizes };
   document.querySelectorAll("[data-adm-fs]").forEach(inp => {
-    fontSizes[inp.dataset.admFs] = parseFloat(inp.value) || 9.5;
+    fontSizes[inp.dataset.admFs] = parseFloat(inp.value) || 14;
+  });
+
+  const prefixes = { ...settings.prefixes };
+  document.querySelectorAll("[data-adm-pf]").forEach(inp => {
+    prefixes[inp.dataset.admPf] = inp.value;
   });
 
   const placeholders = { ...settings.placeholders };
@@ -1749,12 +1769,14 @@ function collectAdminSettingsFromModal() {
       remarks: document.getElementById("pcoRemarks").value.trim()
     },
     fontSizes,
+    prefixes,
     placeholders,
     shared: {
       woPrefix: document.getElementById("setSharedWo").value.trim(),
       ignorePrefixes: document.getElementById("setIgnorePrefixes").value.trim().toUpperCase(),
       batchMinDigits: Math.max(2, parseInt(document.getElementById("setBatchMinDigits").value, 10) || 2),
-      textColor: document.getElementById("admTextColor").value
+      textColor: document.getElementById("admTextColor").value,
+      textWeight: document.getElementById("admTextWeight").value
     }
   };
 }
@@ -1804,7 +1826,7 @@ async function pushSettingsToGitHub() {
 
 function switchAdminTab(tab) {
   document.querySelectorAll("#adminModal .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  ["order", "staff", "pfo", "pco", "shared", "guides", "github"].forEach(t => {
+  ["order", "staff", "pfo", "pco", "prefixes", "shared", "guides", "github"].forEach(t => {
     document.getElementById("admTab_" + t).classList.toggle("hidden", t !== tab);
   });
 }
@@ -1840,8 +1862,9 @@ document.getElementById("btnCloseGenSettings").onclick = () => document.getEleme
 document.getElementById("btnSaveGenSettings").onclick = () => {
   applyTheme(document.getElementById("genThemeSelect").value);
   settings.shared.textColor = document.getElementById("genTextColor").value;
+  settings.shared.textWeight = document.getElementById("genTextWeight").value;
   document.querySelectorAll("[data-gen-fs]").forEach(inp => {
-    settings.fontSizes[inp.dataset.genFs] = parseFloat(inp.value) || 9.5;
+    settings.fontSizes[inp.dataset.genFs] = parseFloat(inp.value) || 14;
   });
   saveLocalSettings();
   document.getElementById("generalSettingsModal").classList.remove("open");
