@@ -1141,3 +1141,110 @@ tr.row-inactive .row-badge { background: #94a3b8; }
   color: #fff;
   border-style: solid;
 }
+
+/* ==================== V6: CHECKBOX TOGGLES & E-SIGNATURE PAD ==================== */
+.check-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+.check-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.range-row.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+}
+.check-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.check-card input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+.sig-pad-box {
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  background: #ffffff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px;
+}
+.sig-pad-canvas {
+  width: 100%;
+  max-width: 440px;
+  height: 130px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.sig-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+}
+.sig-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.sig-card img {
+  max-width: 100%;
+  height: 44px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 3px 6px;
+  border: 1px solid #e2e8f0;
+}
+.sig-card strong { font-size: 12px; }
+.sig-badge-ok {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--success);
+  margin-left: 4px;
+}
+.sig-select-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sig-select-stack select {
+  width: 100%;
+  font-size: 10px;
+  padding: 2px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}

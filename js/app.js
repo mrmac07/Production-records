@@ -1,10 +1,37 @@
 // ============================================================
 // ANBROS Production Records Suite (v2) — Main App Controller
 // ============================================================
-const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v5";
-const STORAGE_THEME_KEY    = "anbros_suite_theme_v2";
+const STORAGE_SETTINGS_KEY = "anbros_suite_settings";
+const STORAGE_THEME_KEY    = "anbros_suite_theme";
 const STORAGE_GH_KEY       = "anbros_suite_gh_admin_v1";
-const STORAGE_STATE_PREFIX = "anbros_suite_state_v5_";
+const STORAGE_STATE_PREFIX = "anbros_suite_state_";
+
+// Automatic one-time migration so upgrading versions NEVER clears previously stored form values!
+(function migrateLegacyStorage() {
+  try {
+    if (!localStorage.getItem(STORAGE_THEME_KEY)) {
+      const oldT = localStorage.getItem("anbros_suite_theme_v2") || localStorage.getItem("anbros_suite_theme_v1");
+      if (oldT) localStorage.setItem(STORAGE_THEME_KEY, oldT);
+    }
+    if (!localStorage.getItem(STORAGE_SETTINGS_KEY)) {
+      for (const k of ["anbros_suite_settings_v5", "anbros_suite_settings_v4", "anbros_suite_settings_v3", "anbros_suite_settings_v2", "anbros_suite_settings_v1"]) {
+        const v = localStorage.getItem(k);
+        if (v) { localStorage.setItem(STORAGE_SETTINGS_KEY, v); break; }
+      }
+    }
+    const formKeys = Object.keys(FORM_DEFS);
+    formKeys.forEach(fk => {
+      if (!localStorage.getItem(STORAGE_STATE_PREFIX + fk)) {
+        for (const pref of ["anbros_suite_state_v5_", "anbros_suite_state_v4_", "anbros_suite_state_v3_", "anbros_suite_state_v2_", "anbros_suite_state_v1_"]) {
+          const v = localStorage.getItem(pref + fk);
+          if (v) { localStorage.setItem(STORAGE_STATE_PREFIX + fk, v); break; }
+        }
+      }
+    });
+  } catch (e) {
+    console.warn("Storage migration skipped:", e);
+  }
+})();
 const ADMIN_PASSWORD       = "Mohan";
 
 const PFO_COL_GROUPS = [
@@ -21,11 +48,12 @@ let currentFormKey = null;
 let pendingFormKey = null;
 let formState = null;
 let templateCache = {};
-let previewPdfDoc = null;
-let previewPageNum = 1;
-let previewScale = 1.35;
+let previewBlobUrl = null;
 let isGeneratingPdf = false;
 let adminUnlocked = false;
+let adminDraftSigs = {};
+let adminDraftFormLabels = {};
+let adminDraftTableHeaders = {};
 let adminDraftOrder = [];
 
 function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
@@ -33,6 +61,10 @@ function esc(v) { return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&
 function ph(key) { return esc((settings.placeholders && settings.placeholders[key] !== undefined) ? settings.placeholders[key] : (FALLBACK_SETTINGS.placeholders[key] || "")); }
 function pf(key) { return (settings.prefixes && settings.prefixes[key] !== undefined) ? settings.prefixes[key] : (FALLBACK_SETTINGS.prefixes[key] || ""); }
 function dn(key) { return (settings.docNames && settings.docNames[key]) ? settings.docNames[key] : (FORM_DEFS[key]?.filePrefix || ""); }
+function fl(key) { const d = FORM_DEFS[key] || {}; const c = settings.formLabels?.[key] || {}; return { shortCode: c.shortCode || d.shortCode || key, title: c.title || d.title || key }; }
+function th(formKey, colKey, fallback = "") { return esc(settings.tableHeaders?.[formKey]?.[colKey] || FALLBACK_SETTINGS.tableHeaders?.[formKey]?.[colKey] || fallback); }
+function isSigEnabled(formKey) { return Boolean(settings.signatures?.enabledForms?.[formKey]); }
+function hasSavedSig(name) { if (!name) return false; return Boolean(settings.signatures?.images?.[name] || Object.keys(settings.signatures?.images || {}).find(k => k.toLowerCase() === String(name).trim().toLowerCase())); }
 
 function getTodayStr() {
   const d = new Date();
@@ -63,6 +95,18 @@ function mergeSettings(base, incoming) {
     fontSizes: { ...base.fontSizes, ...(incoming.fontSizes || {}) },
     prefixes: { ...base.prefixes, ...(incoming.prefixes || {}) },
     placeholders: { ...base.placeholders, ...(incoming.placeholders || {}) },
+    signatures: {
+      enabledForms: { ...base.signatures.enabledForms, ...(incoming.signatures?.enabledForms || {}) },
+      images: { ...base.signatures.images, ...(incoming.signatures?.images || {}) }
+    },
+    formLabels: Object.keys(base.formLabels).reduce((acc, k) => {
+      acc[k] = { ...base.formLabels[k], ...(incoming.formLabels?.[k] || {}) };
+      return acc;
+    }, {}),
+    tableHeaders: Object.keys(base.tableHeaders).reduce((acc, k) => {
+      acc[k] = { ...base.tableHeaders[k], ...(incoming.tableHeaders?.[k] || {}) };
+      return acc;
+    }, {}),
     shared: { ...base.shared, ...(incoming.shared || {}) }
   };
 }
@@ -198,7 +242,7 @@ function createPfoPcoRow(active, formKey) {
       active: false, date: "", time: "", line: "",
       prevWoNo: "", prevProd: "", nextWoNo: "", nextProd: "",
       powderName: "", lotNo: "", unitWt1: "", qty25kg: "", qtyBag: "", qtyBin: "",
-      comp: "", compManual: false, unitWt2: "", qtyAfter: "", pfoLot: "", remarks: ""
+      comp: "", compManual: false, unitWt2: "", qtyAfter: "", pfoLot: "", remarks: "", sigSup: "", sigQc: ""
     };
   }
   const fs = settings[formKey] || settings.pfo;
@@ -214,7 +258,8 @@ function createPfoPcoRow(active, formKey) {
     unitWt2: PdfEngine.pad2Num((fs.unitWt || "").toUpperCase()),
     qtyAfter: "",
     pfoLot: (fs.lotPrefix || "").toUpperCase(),
-    remarks: fs.remarks || ""
+    remarks: fs.remarks || "",
+    sigSup: "", sigQc: ""
   };
 }
 
@@ -253,7 +298,7 @@ function createFreshState(formKey) {
   if (cfg.type === "batch_l1") {
     return {
       filename: "", manualFilename: false,
-      meta: { batchFrom: pf("batch_from"), batchTo: pf("batch_to"), shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code") },
+      meta: { useBatchRange: false, batchFrom: pf("batch_from"), batchTo: pf("batch_to"), shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code"), sigLeader: "", sigVerifier: "" },
       rows: Array.from({ length: 8 }, () => createBlankRowForType("batch_l1"))
     };
   }
@@ -333,12 +378,14 @@ function getSavedDraftInfo(formKey) {
     }));
     const metaChanged = Object.entries(saved.meta || {}).some(([k, v]) => {
       if (k === "recordDate" || k === "date") return false;
+      if (typeof v === "boolean") return v !== Boolean(fresh.meta[k]);
       return String(v || "").trim() !== String(fresh.meta[k] || "").trim();
     });
 
     if (filledRows.length > 0 || metaChanged) {
       const wo = (saved.meta?.workOrder || "").trim();
-      const lbl = (wo && wo !== woPref) ? wo : `${filledRows.length} row${filledRows.length !== 1 ? "s" : ""} filled`;
+      const woDef = String(fresh.meta?.workOrder || "").trim();
+      const lbl = (wo && wo !== woDef) ? wo : (filledRows.length > 0 ? `${filledRows.length} row${filledRows.length !== 1 ? "s" : ""} filled` : "Draft saved");
       return { hasDraft: true, label: lbl };
     }
     return { hasDraft: false, label: "" };
@@ -436,7 +483,7 @@ function renderSidebar() {
     btn.dataset.navKey = key;
     btn.innerHTML = `
       <span class="nav-dot" style="background:${cfg.dotColor}"></span>
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(cfg.shortCode)}</span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(fl(key).shortCode)}</span>
       ${draft.hasDraft ? `<span class="nav-draft-pill">Draft</span>` : ""}
     `;
     btn.onclick = () => {
@@ -474,8 +521,8 @@ function renderHomepage() {
     tile.innerHTML = `
       <div class="tile-watermark">${cfg.icon}</div>
       <div class="tile-body">
-        <div class="tile-code">${esc(cfg.shortCode)}</div>
-        <div class="tile-title">${esc(cfg.title)}</div>
+        <div class="tile-code">${esc(fl(key).shortCode)}</div>
+        <div class="tile-title">${esc(fl(key).title)}</div>
         <div class="tile-doc">${esc(cfg.docNo)}</div>
         <div class="tile-draft">${draft.hasDraft ? `💾 ${esc(draft.label)}` : "✨ Ready"}</div>
       </div>
@@ -493,9 +540,9 @@ function handleFormSelect(formKey) {
   if (info.hasDraft) {
     pendingFormKey = formKey;
     const cfg = FORM_DEFS[formKey];
-    document.getElementById("resumeModalTitle").textContent = `${cfg.shortCode} — ${cfg.title}`;
+    document.getElementById("resumeModalTitle").textContent = `${fl(formKey).shortCode} — ${fl(formKey).title}`;
     document.getElementById("resumeSummary").innerHTML = `
-      Saved details found locally for <strong>${esc(cfg.title)}</strong>.<br>
+      Saved details found locally for <strong>${esc(fl(formKey).title)}</strong>.<br>
       <strong>Saved Progress:</strong> ${esc(info.label)}
     `;
     document.getElementById("resumeModal").classList.add("open");
@@ -520,12 +567,12 @@ function openEditor(formKey, resetFirst = false) {
   document.getElementById("editorView").classList.remove("hidden");
   document.getElementById("homeActions").classList.add("hidden");
   document.getElementById("editorActions").classList.remove("hidden");
-  document.getElementById("topbarTitle").textContent = `${cfg.title} (${cfg.shortCode})`;
+  document.getElementById("topbarTitle").textContent = `${fl(formKey).title} (${fl(formKey).shortCode})`;
   document.getElementById("topbarSub").textContent = `ANBROS INDUSTRIES(S) PTE LTD • ${cfg.docNo}`;
 
   const fnInput = document.getElementById("fileNameInput");
   fnInput.value = formState.filename || generateAutoFileName();
-  fnInput.placeholder = `Enter filename for ${cfg.shortCode}…`;
+  fnInput.placeholder = `Enter filename for ${fl(formKey).shortCode}…`;
 
   renderSidebar();
   renderCurrentFormBody();
@@ -579,17 +626,17 @@ function renderPfoPcoEditor(host, cfg) {
           <thead>
             <tr>
               <th rowspan="3">#</th>
-              <th rowspan="3">${cfg.headers.col1}</th>
-              <th colspan="2">${cfg.headers.group1}</th>
-              <th colspan="6">${cfg.headers.group2}</th>
-              <th colspan="6">${cfg.headers.group3}</th>
+              <th rowspan="3">${th(currentFormKey,'col1')}</th>
+              <th colspan="2">${th(currentFormKey,'group1')}</th>
+              <th colspan="6">${th(currentFormKey,'group2')}</th>
+              <th colspan="6">${th(currentFormKey,'group3')}</th>
             </tr>
             <tr>
-              <th rowspan="2">Previous<br>W/O</th><th rowspan="2">Next<br>W/O</th>
-              <th rowspan="2">Powder<br>Name</th><th rowspan="2">Lot No.</th><th rowspan="2">Unit<br>Wt<br>(kg)</th>
+              <th rowspan="2">${th(currentFormKey,'prevWo')}</th><th rowspan="2">${th(currentFormKey,'nextWo')}</th>
+              <th rowspan="2">${th(currentFormKey,'powderName')}</th><th rowspan="2">${th(currentFormKey,'lotNo')}</th><th rowspan="2">${th(currentFormKey,'unitWt')}</th>
               <th colspan="3">Qty (bag) used at each location</th>
-              <th rowspan="2">Powder<br>Composition</th><th rowspan="2">Unit<br>Wt<br>(kg)</th><th rowspan="2">Qty<br>(bag)</th>
-              <th rowspan="2">${cfg.headers.sigCol}</th><th rowspan="2">${cfg.headers.lotCol}</th><th rowspan="2">Remarks</th>
+              <th rowspan="2">${th(currentFormKey,'comp')}</th><th rowspan="2">${th(currentFormKey,'unitWt')}</th><th rowspan="2">${th(currentFormKey,'qtyAfter')}</th>
+              <th rowspan="2">${th(currentFormKey,'sig')}<br><small>${isSigEnabled(currentFormKey) ? '(E-Sign)' : '(Manual)'}</small></th><th rowspan="2">${th(currentFormKey,'lotCol')}</th><th rowspan="2">${th(currentFormKey,'remarks')}</th>
             </tr>
             <tr><th>*25kg<br>dumping</th><th>*Bulk<br>Bag</th><th>*Bulk<br>Bin</th></tr>
           </thead>
@@ -660,7 +707,17 @@ function renderPfoPcoEditor(host, cfg) {
       <td><textarea class="cell-textarea" rows="3" data-row="${idx}" data-field="comp" placeholder="AUTO">${esc(r.comp)}</textarea></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt2" value="${esc(r.unitWt2)}" placeholder="${esc(fs.unitWt)}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="qtyAfter" value="${esc(r.qtyAfter)}" placeholder="04" /></td>
-      <td><div class="sig-blank">Manual<br>Sign Later</div></td>
+      <td>${isSigEnabled(currentFormKey) ? `
+        <div class="sig-select-stack">
+          <select data-pfo-sig="sigSup" data-row="${idx}">
+            <option value="">Sup…</option>
+            ${(settings.staff.supervisors || []).map(n => `<option value="${esc(n)}" ${r.sigSup === n ? 'selected' : ''}>${esc(n)}${hasSavedSig(n) ? ' ✍️' : ''}</option>`).join("")}
+          </select>
+          <select data-pfo-sig="sigQc" data-row="${idx}">
+            <option value="">QC…</option>
+            ${(settings.staff.qc || []).map(n => `<option value="${esc(n)}" ${r.sigQc === n ? 'selected' : ''}>${esc(n)}${hasSavedSig(n) ? ' ✍️' : ''}</option>`).join("")}
+          </select>
+        </div>` : `<div class="sig-blank">Manual<br>Sign Later</div>`}</td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="pfoLot" value="${esc(r.pfoLot)}" placeholder="${esc(fs.lotPrefix)}XXXX" /></td>
       <td>
         <textarea class="cell-textarea align-left" rows="4" data-row="${idx}" data-field="remarks" placeholder="Remarks…">${esc(r.remarks)}</textarea>
@@ -745,6 +802,15 @@ function bindPfoPcoEvents(fs) {
       formState.rows[dest] = clone;
       saveFormState(); renderCurrentFormBody(); updateAutoFileName();
       showToast(`Copied Row ${src + 1} → Row ${dest + 1}`, "success");
+    };
+  });
+
+  document.querySelectorAll("[data-pfo-sig]").forEach(sel => {
+    sel.onchange = () => {
+      const idx = parseInt(sel.dataset.row, 10);
+      if (!formState.rows[idx].active) formState.rows[idx] = createPfoPcoRow(true, currentFormKey);
+      formState.rows[idx][sel.dataset.pfoSig] = sel.value;
+      saveFormState();
     };
   });
 
@@ -874,12 +940,15 @@ function bindPfoPcoEvents(fs) {
 
 // Helper: Quick-select staff field widget
 function staffFieldHtml(metaKey, label, list, currentVal) {
-  const pills = (list || []).map(name =>
-    `<button type="button" class="bubble-pill ${currentVal === name ? 'active' : ''}" data-meta-pick="${metaKey}" data-val="${esc(name)}">${esc(name)}</button>`
-  ).join("");
+  const sigOn = isSigEnabled(currentFormKey);
+  const pills = (list || []).map(name => {
+    const icon = (sigOn && hasSavedSig(name)) ? ' ✍️' : '';
+    return `<button type="button" class="bubble-pill ${currentVal === name ? 'active' : ''}" data-meta-pick="${metaKey}" data-val="${esc(name)}">${esc(name)}${icon}</button>`;
+  }).join("");
+  const badge = (sigOn && hasSavedSig(currentVal)) ? `<span class="sig-badge-ok">✓ E-Sign Ready</span>` : '';
   return `
     <div class="meta-field">
-      <label>${esc(label)}</label>
+      <label>${esc(label)}${badge}</label>
       <input type="text" data-meta="${metaKey}" value="${esc(currentVal)}" placeholder="Type or select below…" />
       <div class="bubble-row">${pills}</div>
     </div>
@@ -1079,11 +1148,11 @@ function renderRmBalanceEditor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th rowspan="2">S/N</th><th rowspan="2">Raw Material</th><th rowspan="2">Lot No<br><small>(Multi-line ok)</small></th>
-              <th colspan="2">Quantity (Bag/Bin)</th><th rowspan="2">Unit<br>Weight (kg)</th>
-              <th rowspan="2">Total<br>Weight (kg)</th><th rowspan="2">Location</th><th rowspan="2">Remarks</th><th rowspan="2"></th>
+              <th rowspan="2">${th('rm_balance','sn')}</th><th rowspan="2">${th('rm_balance','material')}</th><th rowspan="2">${th('rm_balance','lotNo')}<br><small>(Multi-line ok)</small></th>
+              <th colspan="2">${th('rm_balance','qtyGroup')}</th><th rowspan="2">${th('rm_balance','unitWt')}</th>
+              <th rowspan="2">${th('rm_balance','totalWt')}</th><th rowspan="2">${th('rm_balance','location')}</th><th rowspan="2">${th('rm_balance','remarks')}</th><th rowspan="2"></th>
             </tr>
-            <tr><th>Good</th><th>Damage</th></tr>
+            <tr><th>${th('rm_balance','good')}</th><th>${th('rm_balance','damage')}</th></tr>
           </thead>
           <tbody id="rmBalTbody"></tbody>
         </table>
@@ -1189,9 +1258,9 @@ function renderRmRejectEditor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th>S/N</th><th>Raw Material / Packaging<br>Material Description</th><th>Group<br>No.</th>
-              <th>Lot No.</th><th>Qty<br>(Bin/Bag/Pcs)</th><th>Unit wt<br>(Kg)/Pcs</th>
-              <th>Location</th><th>Description of Defect</th><th>QA/QC Recommended Action</th><th></th>
+              <th>${th('rm_reject','sn')}</th><th>${th('rm_reject','desc')}</th><th>${th('rm_reject','groupNo')}</th>
+              <th>${th('rm_reject','lotNo')}</th><th>${th('rm_reject','qty')}</th><th>${th('rm_reject','unitWt')}</th>
+              <th>${th('rm_reject','location')}</th><th>${th('rm_reject','defect')}</th><th>${th('rm_reject','action')}</th><th></th>
             </tr>
           </thead>
           <tbody id="rmRejTbody"></tbody>
@@ -1258,18 +1327,23 @@ function computeBatchTotals() {
 function renderBatchL1Editor(host, cfg) {
   const m = formState.meta;
   const minDig = settings.shared?.batchMinDigits || 2;
-  const pageCount = PdfEngine.buildBatchNumbers(m.batchFrom, m.batchTo, minDig).length;
+  const useRange = Boolean(m.useBatchRange);
+  const pageCount = useRange ? PdfEngine.buildBatchNumbers(m.batchFrom, m.batchTo, minDig).length : 1;
   const totals = computeBatchTotals();
+  const verifiers = [...(settings.staff.supervisors || []), ...(settings.staff.qc || [])];
 
   host.innerHTML = `
     <section class="meta-card">
       <div class="meta-field">
-        <label>Batch Record No. (Up to 300 Pages, Min ${minDig}-Digit)</label>
-        <div class="range-row">
-          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="${ph('batch_from')}" />
+        <label class="check-toggle">
+          <input type="checkbox" id="chkUseBatchRange" ${useRange ? "checked" : ""} />
+          <span>Include Batch Record No.</span>
+        </label>
+        <div class="range-row ${useRange ? "" : "disabled"}" id="batchRangeRow">
+          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="${ph('batch_from')}" ${useRange ? "" : "disabled"} />
           <span>to</span>
-          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="${ph('batch_to')}" />
-          <span id="batchPageCount" style="color:var(--accent);font-weight:800;">(${pageCount} pg${pageCount > 1 ? 's' : ''})</span>
+          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="${ph('batch_to')}" ${useRange ? "" : "disabled"} />
+          <span id="batchPageCount" style="color:var(--accent);font-weight:800;">(${useRange ? `${pageCount} pg${pageCount > 1 ? 's' : ''}` : 'Blank • 1 pg'})</span>
         </div>
       </div>
       <div class="meta-field">
@@ -1298,8 +1372,8 @@ function renderBatchL1Editor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th>Group No.</th><th>Lot No.<br><small>(Multi-line ok)</small></th><th>Description of raw material</th>
-              <th>Pre-weighing<br>(✓ if yes)</th><th>Unit weight<br>(kg)</th><th>Qty of<br>bag</th><th>Total<br>amount (kg)</th><th></th>
+              <th>${th('batch_l1','groupNo')}</th><th>${th('batch_l1','lotNo')}<br><small>(Multi-line ok)</small></th><th>${th('batch_l1','desc')}</th>
+              <th>${th('batch_l1','preWeigh')}</th><th>${th('batch_l1','unitWt')}</th><th>${th('batch_l1','qtyBag')}</th><th>${th('batch_l1','totalAmt')}</th><th></th>
             </tr>
           </thead>
           <tbody id="batchTbody"></tbody>
@@ -1318,6 +1392,11 @@ function renderBatchL1Editor(host, cfg) {
         <button type="button" class="btn btn-sm" id="btnAddRow">➕ Add Box</button>
       </div>
     </section>
+    ${isSigEnabled("batch_l1") ? `
+    <section class="signoff-card">
+      ${staffFieldHtml("sigLeader", "Checked by (Batching Leader) — E-Signature", settings.staff.batchingLeaders, m.sigLeader || "")}
+      ${staffFieldHtml("sigVerifier", "Verified by (Supervisor / QC) — E-Signature", verifiers, m.sigVerifier || "")}
+    </section>` : ""}
   `;
 
   const tbody = document.getElementById("batchTbody");
@@ -1336,11 +1415,19 @@ function renderBatchL1Editor(host, cfg) {
     tbody.appendChild(tr);
   });
 
+  const chkRange = document.getElementById("chkUseBatchRange");
+  if (chkRange) {
+    chkRange.onchange = () => {
+      formState.meta.useBatchRange = chkRange.checked;
+      saveFormState();
+      renderCurrentFormBody();
+    };
+  }
   bindMetaInputs((k) => {
     if (k === "batchFrom" || k === "batchTo") {
-      const cnt = PdfEngine.buildBatchNumbers(formState.meta.batchFrom, formState.meta.batchTo, minDig).length;
+      const cnt = formState.meta.useBatchRange ? PdfEngine.buildBatchNumbers(formState.meta.batchFrom, formState.meta.batchTo, minDig).length : 1;
       const lbl = document.getElementById("batchPageCount");
-      if (lbl) lbl.textContent = `(${cnt} pg${cnt > 1 ? 's' : ''})`;
+      if (lbl) lbl.textContent = formState.meta.useBatchRange ? `(${cnt} pg${cnt > 1 ? 's' : ''})` : "(Blank • 1 pg)";
     }
   });
 
@@ -1398,8 +1485,8 @@ function renderFgRejectEditor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th>S/N</th><th>Lot No</th><th>Qty (Bin/Bag)</th><th>Unit Wt (Kg)</th>
-              <th>Description of Defect</th><th>QA/QC Recommended Action</th><th></th>
+              <th>${th('fg_reject','sn')}</th><th>${th('fg_reject','lotNo')}</th><th>${th('fg_reject','qty')}</th><th>${th('fg_reject','unitWt')}</th>
+              <th>${th('fg_reject','defect')}</th><th>${th('fg_reject','action')}</th><th></th>
             </tr>
           </thead>
           <tbody id="fgRejTbody"></tbody>
@@ -1460,9 +1547,9 @@ function renderOvertailsEditor(host, cfg) {
           </colgroup>
           <thead>
             <tr>
-              <th>S/N</th><th>Date</th><th>Shift No.</th><th>Unit Wt<br>(kg)</th><th>No. of Bag</th>
-              <th>Recommended Action by Supervisor</th><th>Checked by Supervisor</th>
-              <th>Lot No.<br>(PSO-xxxx)</th><th>Remarks</th><th></th>
+              <th>${th('overtails','sn')}</th><th>${th('overtails','date')}</th><th>${th('overtails','shift')}</th><th>${th('overtails','unitWt')}</th><th>${th('overtails','noBag')}</th>
+              <th>${th('overtails','action')}</th><th>${th('overtails','checkedSup')}</th>
+              <th>${th('overtails','psoLot')}</th><th>${th('overtails','remarks')}</th><th></th>
             </tr>
           </thead>
           <tbody id="overTbody"></tbody>
@@ -1545,7 +1632,7 @@ document.getElementById("tplFileInput").onchange = async (e) => {
   e.target.value = "";
 };
 
-function setProgressUI(open, pct = 0, title = "Generating PDF…", text = "Please wait…") {
+function setProgressUI(open, pct = 0, title = "Generating PDF…", text = "Please wait…", counterLabel = "") {
   const ov = document.getElementById("progressOverlay");
   const btnPrev = document.getElementById("btnPreview");
   const btnDown = document.getElementById("btnDownload");
@@ -1555,7 +1642,7 @@ function setProgressUI(open, pct = 0, title = "Generating PDF…", text = "Pleas
     document.getElementById("progressTitle").textContent = title;
     document.getElementById("progressText").textContent = text;
     document.getElementById("progressFill").style.width = `${Math.min(100, Math.max(0, pct))}%`;
-    document.getElementById("progressPct").textContent = `${Math.round(pct)}%`;
+    document.getElementById("progressPct").textContent = counterLabel || `${Math.round(pct)}%`;
   } else {
     ov.classList.remove("open");
   }
@@ -1580,7 +1667,8 @@ async function buildCurrentPdf(forPreview = false) {
 
   isGeneratingPdf = true;
   const actionTitle = forPreview ? "Building PDF Preview…" : "Generating PDF File…";
-  setProgressUI(true, 4, actionTitle, "Starting…");
+  const isBatch = cfg.type === "batch_l1";
+  setProgressUI(true, 4, actionTitle, "Starting…", isBatch ? "Starting…" : "0%");
 
   try {
     return await PdfEngine.buildPdfBytes(
@@ -1588,7 +1676,8 @@ async function buildCurrentPdf(forPreview = false) {
       { normalizeTime24To12, computeComposition },
       (cur, tot, msg) => {
         const pct = tot > 0 ? Math.max(5, (cur / tot) * 96) : 50;
-        setProgressUI(true, pct, actionTitle, msg);
+        const lbl = isBatch ? `Page ${cur} of ${tot}` : `${Math.round(pct)}%`;
+        setProgressUI(true, pct, actionTitle, msg, lbl);
       }
     );
   } catch (err) {
@@ -1601,50 +1690,14 @@ async function buildCurrentPdf(forPreview = false) {
   }
 }
 
-async function renderPreviewPage(pageNum) {
-  if (!previewPdfDoc) return;
-  const total = previewPdfDoc.numPages;
-  previewPageNum = Math.min(total, Math.max(1, pageNum));
-
-  document.getElementById("previewPageInput").value = previewPageNum;
-  document.getElementById("previewPageInput").max = total;
-  document.getElementById("previewPageTotal").textContent = `of ${total}`;
-  document.getElementById("btnPrevPage").disabled = previewPageNum <= 1;
-  document.getElementById("btnNextPage").disabled = previewPageNum >= total;
-  document.getElementById("previewZoomPct").textContent = `${Math.round(previewScale * 100)}%`;
-
-  const page = await previewPdfDoc.getPage(previewPageNum);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const viewport = page.getViewport({ scale: previewScale * dpr });
-  const canvas = document.getElementById("previewCanvas");
-  const ctx = canvas.getContext("2d");
-
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
-  canvas.style.width = `${viewport.width / dpr}px`;
-  canvas.style.height = `${viewport.height / dpr}px`;
-
-  await page.render({ canvasContext: ctx, viewport }).promise;
-}
-
 async function handlePreviewPdf() {
   const bytes = await buildCurrentPdf(true);
   if (!bytes) return;
-  try {
-    if (typeof pdfjsLib === "undefined") {
-      throw new Error("PDF.js viewer library failed to load.");
-    }
-    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-    previewPdfDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
-    previewPageNum = 1;
-    previewScale = window.innerWidth < 900 ? 0.95 : 1.25;
-    document.getElementById("previewTitle").textContent = `👁️ PDF Preview — ${FORM_DEFS[currentFormKey].title}`;
-    document.getElementById("previewModal").classList.add("open");
-    await renderPreviewPage(1);
-  } catch (err) {
-    console.error(err);
-    showToast("Preview error: " + err.message, "error");
-  }
+  if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+  previewBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  document.getElementById("previewFrame").src = previewBlobUrl;
+  document.getElementById("previewTitle").textContent = `👁️ PDF Preview — ${fl(currentFormKey).title}`;
+  document.getElementById("previewModal").classList.add("open");
 }
 
 async function handleDownloadPdf() {
@@ -1743,7 +1796,7 @@ function openGeneralSettings() {
     const div = document.createElement("div");
     div.className = "field-grp";
     div.innerHTML = `
-      <label>${esc(cfg.shortCode)} Font Size (pt)</label>
+      <label>${esc(fl(key).shortCode)} Font Size (pt)</label>
       <input type="number" min="6.5" max="24" step="0.5" data-gen-fs="${key}" value="${val}" />
     `;
     host.appendChild(div);
@@ -1773,6 +1826,205 @@ function openAdminTrigger() {
     return;
   }
   openAdminPanel();
+}
+
+
+// ==================== ADMIN: EDITABLE HEADERS (Form Titles + Table Columns) ====================
+function initAdminHeadersTab() {
+  adminDraftFormLabels = deepClone(settings.formLabels);
+  adminDraftTableHeaders = deepClone(settings.tableHeaders);
+  const sel = document.getElementById("admHeaderFormSelect");
+  sel.innerHTML = settings.formOrder.map(k => `<option value="${k}">${esc(adminDraftFormLabels[k]?.shortCode || FORM_DEFS[k].shortCode)} — ${esc(adminDraftFormLabels[k]?.title || FORM_DEFS[k].title)}</option>`).join("");
+  sel.onchange = () => renderAdminHeaderFields(sel.value);
+  renderAdminHeaderFields(sel.value || "pfo");
+}
+
+function renderAdminHeaderFields(formKey) {
+  const host = document.getElementById("admHeaderFieldsGrid");
+  host.innerHTML = "";
+  const lbl = adminDraftFormLabels[formKey] || { shortCode: FORM_DEFS[formKey].shortCode, title: FORM_DEFS[formKey].title };
+  const tbl = adminDraftTableHeaders[formKey] || {};
+
+  const addInp = (labelText, val, onChange, full = false) => {
+    const d = document.createElement("div");
+    d.className = "field-grp" + (full ? " full" : "");
+    d.innerHTML = `<label>${esc(labelText)}</label><input type="text" value="${esc(val)}" />`;
+    d.querySelector("input").addEventListener("input", (e) => onChange(e.target.value));
+    host.appendChild(d);
+  };
+
+  addInp("Form Short Name (Tile & Sidebar)", lbl.shortCode, (v) => { adminDraftFormLabels[formKey].shortCode = v; });
+  addInp("Form Full Title (Top Bar & Preview)", lbl.title, (v) => { adminDraftFormLabels[formKey].title = v; });
+
+  const sep = document.createElement("div");
+  sep.className = "field-grp full";
+  sep.innerHTML = `<label style="margin-top:6px;color:var(--accent);">Table Column Headers</label>`;
+  host.appendChild(sep);
+
+  Object.entries(tbl).forEach(([colKey, colVal]) => {
+    addInp(`Column: ${colKey}`, colVal, (v) => { adminDraftTableHeaders[formKey][colKey] = v; });
+  });
+}
+
+// ==================== ADMIN: E-SIGNATURES PAD & PER-FORM CHECKBOXES ====================
+let sigPadInited = false;
+let sigHasStroke = false;
+
+function initSigPadCanvas() {
+  if (sigPadInited) return;
+  sigPadInited = true;
+  const canvas = document.getElementById("sigPadCanvas");
+  const ctx = canvas.getContext("2d");
+  let drawing = false;
+
+  const getPos = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) };
+  };
+
+  const start = (e) => {
+    e.preventDefault();
+    drawing = true;
+    sigHasStroke = true;
+    const p = getPos(e);
+    ctx.strokeStyle = document.getElementById("admSigPenColor").value || "#0077D4";
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+  const move = (e) => {
+    if (!drawing) return;
+    e.preventDefault();
+    const p = getPos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  };
+  const stop = () => { drawing = false; };
+
+  canvas.addEventListener("mousedown", start);
+  canvas.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", stop);
+  canvas.addEventListener("touchstart", start, { passive: false });
+  canvas.addEventListener("touchmove", move, { passive: false });
+  canvas.addEventListener("touchend", stop);
+
+  document.getElementById("btnSigClear").onclick = () => {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    sigHasStroke = false;
+  };
+  document.getElementById("btnSigUpload").onclick = () => document.getElementById("sigUploadInput").click();
+  document.getElementById("sigUploadInput").onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const name = getSelectedSigStaffName();
+    if (!name) { showToast("Select or enter a staff name first.", "error"); e.target.value = ""; return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      adminDraftSigs[name] = reader.result;
+      renderAdminSigGallery();
+      showToast(`Uploaded signature for ${name}! Click Save or Push to GitHub.`, "success");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+  document.getElementById("btnSigSave").onclick = () => {
+    const name = getSelectedSigStaffName();
+    if (!name) return showToast("Select or enter a staff name first.", "error");
+    if (!sigHasStroke) return showToast("Draw a signature on the pad first (or use Upload PNG).", "error");
+    // Crop tightly around drawn pixels for crisp stamping
+    const cropped = cropCanvasDataUrl(canvas);
+    adminDraftSigs[name] = cropped;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    sigHasStroke = false;
+    renderAdminSigGallery();
+    showToast(`Saved signature for ${name}! Click Save or Push to GitHub.`, "success");
+  };
+}
+
+function getSelectedSigStaffName() {
+  const custom = (document.getElementById("admSigCustomName").value || "").trim();
+  if (custom) return custom;
+  return (document.getElementById("admSigStaffSelect").value || "").trim();
+}
+
+function cropCanvasDataUrl(srcCanvas) {
+  const ctx = srcCanvas.getContext("2d");
+  const w = srcCanvas.width, h = srcCanvas.height;
+  const img = ctx.getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = 0, maxY = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (img[(y * w + x) * 4 + 3] > 10) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX <= minX || maxY <= minY) return srcCanvas.toDataURL("image/png");
+  const pad = 8;
+  const sx = Math.max(0, minX - pad), sy = Math.max(0, minY - pad);
+  const sw = Math.min(w - sx, (maxX - minX) + pad * 2), sh = Math.min(h - sy, (maxY - minY) + pad * 2);
+  const out = document.createElement("canvas");
+  out.width = sw; out.height = sh;
+  out.getContext("2d").drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  return out.toDataURL("image/png");
+}
+
+function initAdminSignaturesTab() {
+  initSigPadCanvas();
+  adminDraftSigs = deepClone(settings.signatures?.images || {});
+
+  // Form enable checkboxes
+  const formsHost = document.getElementById("admSigFormsGrid");
+  formsHost.innerHTML = "";
+  settings.formOrder.forEach(key => {
+    const checked = Boolean(settings.signatures?.enabledForms?.[key]);
+    const lbl = document.createElement("label");
+    lbl.className = "check-card";
+    lbl.innerHTML = `<input type="checkbox" data-adm-sig-form="${key}" ${checked ? "checked" : ""} /><span>${esc(fl(key).shortCode)}</span>`;
+    formsHost.appendChild(lbl);
+  });
+
+  // Staff dropdown (all Supervisors + QC + Batching Leaders)
+  const allStaff = Array.from(new Set([
+    ...(settings.staff.batchingLeaders || []),
+    ...(settings.staff.supervisors || []),
+    ...(settings.staff.qc || [])
+  ]));
+  const sel = document.getElementById("admSigStaffSelect");
+  sel.innerHTML = `<option value="">-- Select Staff --</option>` + allStaff.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  document.getElementById("admSigCustomName").value = "";
+  renderAdminSigGallery();
+}
+
+function renderAdminSigGallery() {
+  const host = document.getElementById("admSigGallery");
+  host.innerHTML = "";
+  const entries = Object.entries(adminDraftSigs);
+  if (entries.length === 0) {
+    host.innerHTML = `<small style="color:var(--muted);">No staff signatures saved yet. Select a staff member above and draw or upload a PNG.</small>`;
+    return;
+  }
+  entries.forEach(([name, dataUrl]) => {
+    const card = document.createElement("div");
+    card.className = "sig-card";
+    card.innerHTML = `
+      <strong>${esc(name)}</strong>
+      <img src="${dataUrl}" alt="${esc(name)}" />
+      <button type="button" class="mini-btn clr" data-del-sig="${esc(name)}">Delete</button>
+    `;
+    host.appendChild(card);
+  });
+  host.querySelectorAll("[data-del-sig]").forEach(b => {
+    b.onclick = () => {
+      delete adminDraftSigs[b.dataset.delSig];
+      renderAdminSigGallery();
+    };
+  });
 }
 
 function openAdminPanel() {
@@ -1816,7 +2068,7 @@ function openAdminPanel() {
     const val = settings.fontSizes?.[key] ?? 14;
     const div = document.createElement("div");
     div.className = "field-grp";
-    div.innerHTML = `<label>${esc(cfg.shortCode)} Font (pt)</label><input type="number" min="6.5" max="24" step="0.5" data-adm-fs="${key}" value="${val}" />`;
+    div.innerHTML = `<label>${esc(fl(key).shortCode)} Font (pt)</label><input type="number" min="6.5" max="24" step="0.5" data-adm-fs="${key}" value="${val}" />`;
     fsHost.appendChild(div);
   });
 
@@ -1853,6 +2105,8 @@ function openAdminPanel() {
     phHost.appendChild(div);
   });
 
+  initAdminHeadersTab();
+  initAdminSignaturesTab();
   adminDraftOrder = [...settings.formOrder];
   renderAdminOrderList();
   switchAdminTab("order");
@@ -1867,7 +2121,7 @@ function renderAdminOrderList() {
     const row = document.createElement("div");
     row.className = "order-row";
     row.innerHTML = `
-      <span><span class="nav-dot" style="display:inline-block;background:${cfg.dotColor};margin-right:8px;"></span>${idx + 1}. ${esc(cfg.shortCode)} — ${esc(cfg.title)}</span>
+      <span><span class="nav-dot" style="display:inline-block;background:${cfg.dotColor};margin-right:8px;"></span>${idx + 1}. ${esc(fl(key).shortCode)} — ${esc(fl(key).title)}</span>
       <div class="order-btns">
         <button type="button" class="btn btn-sm" data-move-up="${idx}" ${idx === 0 ? "disabled" : ""}>▲</button>
         <button type="button" class="btn btn-sm" data-move-dn="${idx}" ${idx === adminDraftOrder.length - 1 ? "disabled" : ""}>▼</button>
@@ -1905,10 +2159,16 @@ function collectAdminSettingsFromModal() {
     placeholders[inp.dataset.admPh] = inp.value;
   });
 
+  const enabledForms = {};
+  document.querySelectorAll("[data-adm-sig-form]").forEach(cb => { enabledForms[cb.dataset.admSigForm] = cb.checked; });
+
   return {
-    configVersion: (Number(settings.configVersion) || 5) + 1,
+    configVersion: (Number(settings.configVersion) || 6) + 1,
     formOrder: [...adminDraftOrder],
     docNames,
+    formLabels: deepClone(adminDraftFormLabels),
+    tableHeaders: deepClone(adminDraftTableHeaders),
+    signatures: { enabledForms, images: deepClone(adminDraftSigs) },
     staff: {
       supervisors: splitComma(document.getElementById("admSup").value),
       qc: splitComma(document.getElementById("admQc").value),
@@ -1993,7 +2253,7 @@ async function pushSettingsToGitHub() {
 
 function switchAdminTab(tab) {
   document.querySelectorAll("#adminModal .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  ["order", "staff", "pfo", "pco", "docnames", "prefixes", "shared", "guides", "github"].forEach(t => {
+  ["order", "staff", "pfo", "pco", "headers", "signatures", "docnames", "prefixes", "shared", "guides", "github"].forEach(t => {
     document.getElementById("admTab_" + t).classList.toggle("hidden", t !== tab);
   });
 }
@@ -2076,19 +2336,15 @@ document.getElementById("btnCloseResume").onclick = () => document.getElementByI
 document.getElementById("btnPreview").onclick = handlePreviewPdf;
 document.getElementById("btnDownload").onclick = handleDownloadPdf;
 document.getElementById("btnPreviewDownload").onclick = handleDownloadPdf;
-document.getElementById("btnClosePreview").onclick = () => { document.getElementById("previewModal").classList.remove("open"); previewPdfDoc = null; };
-document.getElementById("btnPrevPage").onclick = () => renderPreviewPage(previewPageNum - 1);
-document.getElementById("btnNextPage").onclick = () => renderPreviewPage(previewPageNum + 1);
-document.getElementById("previewPageInput").onchange = (e) => renderPreviewPage(parseInt(e.target.value, 10) || 1);
-document.getElementById("btnZoomIn").onclick = () => { previewScale = Math.min(2.4, previewScale + 0.2); renderPreviewPage(previewPageNum); };
-document.getElementById("btnZoomOut").onclick = () => { previewScale = Math.max(0.6, previewScale - 0.2); renderPreviewPage(previewPageNum); };
+document.getElementById("btnClosePreview").onclick = () => { document.getElementById("previewModal").classList.remove("open"); document.getElementById("previewFrame").src = "about:blank"; };
+document.getElementById("btnPreviewNewTab").onclick = () => { if (previewBlobUrl) window.open(previewBlobUrl, "_blank"); else showToast("No preview ready.", "error"); };
 
 // Filename & Reset
 document.getElementById("btnAutoName").onclick = () => { if (!formState) return; formState.manualFilename = false; updateAutoFileName(true); showToast("Filename updated!", "success"); };
 document.getElementById("fileNameInput").addEventListener("input", (e) => { if (!formState) return; formState.filename = e.target.value; formState.manualFilename = true; saveFormState(); });
 document.getElementById("btnReset").onclick = () => {
   if (!currentFormKey) return;
-  if (!confirm(`Reset ${FORM_DEFS[currentFormKey].title} to a fresh blank form?`)) return;
+  if (!confirm(`Reset ${fl(currentFormKey).title} to a fresh blank form?`)) return;
   openEditor(currentFormKey, true);
   showToast("Form reset.", "success");
 };

@@ -7,9 +7,8 @@
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
 <meta name="theme-color" content="#0077D4" />
-<link rel="stylesheet" href="./css/styles.css?v=5" />
+<link rel="stylesheet" href="./css/styles.css?v=6" />
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
 
@@ -33,7 +32,7 @@
       <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin Panel</span></button>
     </nav>
 
-    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v5</strong></div>
+    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v6</strong></div>
   </aside>
 
   <!-- MAIN COLUMN -->
@@ -119,33 +118,18 @@
   </div>
 </div>
 
-<!-- PDF PREVIEW MODAL (PDF.js Canvas — Never blocked by Edge!) -->
+<!-- PDF PREVIEW MODAL (Native Browser Viewer + Open in New Tab) -->
 <div class="modal-backdrop" id="previewModal">
   <div class="modal modal-xl">
     <div class="modal-head">
       <h2 id="previewTitle">👁️ PDF Preview</h2>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm" id="btnPreviewNewTab" title="Open PDF in a new browser tab">↗ Open in New Tab</button>
         <button type="button" class="btn btn-primary btn-sm" id="btnPreviewDownload">⬇️ Download PDF</button>
         <button type="button" class="btn btn-sm" id="btnClosePreview">✕ Close</button>
       </div>
     </div>
-    <div class="preview-toolbar">
-      <div class="preview-nav">
-        <button type="button" class="btn btn-sm" id="btnPrevPage">◀ Prev</button>
-        <span>Page</span>
-        <input type="number" id="previewPageInput" min="1" value="1" />
-        <span id="previewPageTotal">of 1</span>
-        <button type="button" class="btn btn-sm" id="btnNextPage">Next ▶</button>
-      </div>
-      <div class="preview-nav">
-        <button type="button" class="btn btn-sm" id="btnZoomOut">➖</button>
-        <span id="previewZoomPct">100%</span>
-        <button type="button" class="btn btn-sm" id="btnZoomIn">➕</button>
-      </div>
-    </div>
-    <div class="preview-canvas-wrap" id="previewCanvasWrap">
-      <canvas id="previewCanvas"></canvas>
-    </div>
+    <iframe id="previewFrame" class="preview-frame" title="PDF Preview"></iframe>
   </div>
 </div>
 
@@ -237,6 +221,8 @@
       <button type="button" class="tab-btn" data-tab="staff">👥 Staff &amp; Chips</button>
       <button type="button" class="tab-btn" data-tab="pfo">PFO</button>
       <button type="button" class="tab-btn" data-tab="pco">PCO</button>
+      <button type="button" class="tab-btn" data-tab="headers">🏷️ Headers</button>
+      <button type="button" class="tab-btn" data-tab="signatures">✍️ Signatures</button>
       <button type="button" class="tab-btn" data-tab="docnames">📄 Doc Names</button>
       <button type="button" class="tab-btn" data-tab="prefixes">🏷️ Prefixes</button>
       <button type="button" class="tab-btn" data-tab="shared">🎨 Fonts &amp; Shared</button>
@@ -279,6 +265,54 @@
         <div class="field-grp"><label>Default Lot No.</label><input type="text" id="pcoLotNo" /></div>
         <div class="field-grp"><label>Default Unit Wt (kg)</label><input type="text" id="pcoUnitWt" /></div>
         <div class="field-grp full"><label>PCO Default Remarks</label><textarea id="pcoRemarks" rows="2"></textarea></div>
+      </div>
+
+      <!-- Editable Form & Table Headers Tab -->
+      <div class="modal-body single hidden" id="admTab_headers">
+        <small style="color:var(--muted);">Edit form Short Names, Full Titles (Homepage, Sidebar, Top Bar), and Table Column Headers for any form. Push to GitHub to update for everyone.</small>
+        <div class="field-grp">
+          <label>Select Form to Edit Headers</label>
+          <select id="admHeaderFormSelect" class="theme-select" style="padding:8px 10px;font-size:13px;"></select>
+        </div>
+        <div class="modal-body" style="padding:0;" id="admHeaderFieldsGrid"></div>
+      </div>
+
+      <!-- E-Signatures Tab (Option A: Stored in Admin & Synced to GitHub) -->
+      <div class="modal-body single hidden" id="admTab_signatures">
+        <div class="field-grp">
+          <label>Enable E-Signature on Selected Forms</label>
+          <small>Checked forms will automatically stamp stored staff signatures onto downloaded PDFs (and across every page of Batch Records).</small>
+          <div class="check-grid" id="admSigFormsGrid" style="margin-top:6px;"></div>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;">
+
+        <div class="field-grp">
+          <label>Add / Update Staff E-Signature</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="admSigStaffSelect" class="theme-select" style="flex:1;min-width:160px;padding:7px 10px;"></select>
+            <input type="text" id="admSigCustomName" placeholder="Or type custom name…" style="flex:1;min-width:140px;" />
+            <select id="admSigPenColor" class="theme-select" title="Pen Color" style="padding:7px 8px;">
+              <option value="#0077D4">🔵 Blue Ink</option>
+              <option value="#0f172a">⚫ Black Ink</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sig-pad-box">
+          <canvas id="sigPadCanvas" class="sig-pad-canvas" width="440" height="130"></canvas>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;justify-content:center;">
+            <button type="button" class="btn btn-sm" id="btnSigClear">🧹 Clear Pad</button>
+            <button type="button" class="btn btn-sm" id="btnSigUpload">📤 Upload PNG</button>
+            <input type="file" id="sigUploadInput" accept="image/png,image/jpeg" style="display:none" />
+            <button type="button" class="btn btn-primary btn-sm" id="btnSigSave">💾 Save Signature</button>
+          </div>
+        </div>
+
+        <div class="field-grp">
+          <label>Saved Staff Signatures</label>
+          <div class="sig-gallery" id="admSigGallery"></div>
+        </div>
       </div>
 
       <!-- Editable Document Names (Filename Prefixes) Tab -->
@@ -356,8 +390,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./js/forms-config.js?v=5"></script>
-<script src="./js/pdf-engine.js?v=5"></script>
-<script src="./js/app.js?v=5"></script>
+<script src="./js/forms-config.js?v=6"></script>
+<script src="./js/pdf-engine.js?v=6"></script>
+<script src="./js/app.js?v=6"></script>
 </body>
 </html>

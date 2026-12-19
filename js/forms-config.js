@@ -1,8 +1,8 @@
 // ============================================================
-// ANBROS Production Records Suite (v5) — All 7 Forms & Exact Coordinates
+// ANBROS Production Records Suite (v6) — All 7 Forms & Exact Coordinates
 // ============================================================
 const FALLBACK_SETTINGS = {
-  "configVersion": 5,
+  "configVersion": 6,
   "formOrder": [
     "pfo",
     "pco",
@@ -170,6 +170,133 @@ const FALLBACK_SETTINGS = {
     "textColor": "#0077D4",
     "textWeight": "medium",
     "batchMinDigits": 2
+  },
+  "signatures": {
+    "enabledForms": {
+      "pfo": false,
+      "pco": false,
+      "rm_balance": false,
+      "rm_reject": false,
+      "batch_l1": true,
+      "fg_reject": false,
+      "overtails": false
+    },
+    "images": {}
+  },
+  "formLabels": {
+    "pfo": {
+      "shortCode": "PFO",
+      "title": "Flush Out Record"
+    },
+    "pco": {
+      "shortCode": "PCO",
+      "title": "Change Over Record"
+    },
+    "rm_balance": {
+      "shortCode": "Production Balance",
+      "title": "Production Raw Material Balance Record"
+    },
+    "rm_reject": {
+      "shortCode": "RM Reject",
+      "title": "Rejected Raw Material Record"
+    },
+    "batch_l1": {
+      "shortCode": "Batch L1",
+      "title": "Production Batch Record (Line 1)"
+    },
+    "fg_reject": {
+      "shortCode": "FG Reject",
+      "title": "Rejected Finished Product Record"
+    },
+    "overtails": {
+      "shortCode": "Overtails",
+      "title": "Overtails Record (PSO)"
+    }
+  },
+  "tableHeaders": {
+    "pfo": {
+      "col1": "Flush Out Date, Time, Line no.",
+      "group1": "To Flush Out",
+      "group2": "Powder Used For Flush Out",
+      "group3": "After Flush Out",
+      "prevWo": "Previous W/O",
+      "nextWo": "Next W/O",
+      "powderName": "Powder Name",
+      "lotNo": "Lot No.",
+      "unitWt": "Unit Wt (kg)",
+      "comp": "Powder Composition",
+      "qtyAfter": "Qty (bag)",
+      "sig": "Signature",
+      "lotCol": "Lot No. (PFO-xxxx)",
+      "remarks": "Remarks"
+    },
+    "pco": {
+      "col1": "Change Over Date, Time, Line no.",
+      "group1": "To Change Over",
+      "group2": "Powder Used For Change Over",
+      "group3": "After Change Over",
+      "prevWo": "Previous W/O",
+      "nextWo": "Next W/O",
+      "powderName": "Powder Name",
+      "lotNo": "Lot No.",
+      "unitWt": "Unit Wt (kg)",
+      "comp": "Powder Composition",
+      "qtyAfter": "Qty (bag)",
+      "sig": "Signature & Date",
+      "lotCol": "Lot No. (PCO-xxxx)",
+      "remarks": "Remarks"
+    },
+    "rm_balance": {
+      "sn": "S/N",
+      "material": "Raw Material",
+      "lotNo": "Lot No",
+      "qtyGroup": "Quantity (Bag/Bin)",
+      "good": "Good",
+      "damage": "Damage",
+      "unitWt": "Unit Weight (kg)",
+      "totalWt": "Total Weight (kg)",
+      "location": "Location",
+      "remarks": "Remarks"
+    },
+    "rm_reject": {
+      "sn": "S/N",
+      "desc": "Raw Material / Packaging Material Description",
+      "groupNo": "Group No.",
+      "lotNo": "Lot No.",
+      "qty": "Qty (Bin/Bag/Pcs)",
+      "unitWt": "Unit wt (Kg)/Pcs",
+      "location": "Location",
+      "defect": "Description of Defect",
+      "action": "QA/QC Recommended Action"
+    },
+    "batch_l1": {
+      "groupNo": "Group No.",
+      "lotNo": "Lot No.",
+      "desc": "Description of raw material",
+      "preWeigh": "Pre-weighing (\u2713 if yes)",
+      "unitWt": "Unit weight (kg)",
+      "qtyBag": "Qty of bag",
+      "totalAmt": "Total amount (kg)"
+    },
+    "fg_reject": {
+      "sn": "S/N",
+      "lotNo": "Lot No",
+      "qty": "Qty (Bin/Bag)",
+      "unitWt": "Unit Wt (Kg)",
+      "defect": "Description of Defect",
+      "action": "QA/QC Recommended Action"
+    },
+    "overtails": {
+      "sn": "S/N",
+      "date": "Date",
+      "shift": "Shift No.",
+      "unitWt": "Unit Wt (kg)",
+      "noBag": "No. of Bag",
+      "action": "Recommended Action by Supervisor",
+      "checkedSup": "Checked by Supervisor",
+      "psoLot": "Lot No. (PSO-xxxx)",
+      "remarks": "Remarks"
+    }
   }
 };
 
@@ -307,7 +434,8 @@ const FORM_DEFS = {
       qty25kg: [382.1, 415.0], qtyBag: [416.4, 439.1], qtyBin: [440.5, 463.4],
       comp: [464.8, 509.8], unitWt2: [511.2, 535.5], qtyAfter: [536.9, 561.2],
       pfoLot: [697.2, 744.3], remarks: [745.7, 796.6]
-    }
+    },
+    sigColX: { sup: [562.8, 607.8], qc: [609.6, 648.8] }
   },
 
   pco: {
@@ -345,7 +473,8 @@ const FORM_DEFS = {
       qty25kg: [383.8, 416.2], qtyBag: [417.6, 439.6], qtyBin: [441.0, 463.1],
       comp: [464.5, 509.2], unitWt2: [510.6, 535.1], qtyAfter: [536.5, 561.0],
       pfoLot: [694.7, 740.3], remarks: [741.7, 791.2]
-    }
+    },
+    sigColX: { sup: [562.5, 607.0], qc: [608.6, 647.0] }
   },
 
   rm_balance: {
@@ -381,7 +510,8 @@ const FORM_DEFS = {
       leader:     [159.0, 718.0, 189.0, 733.0],
       supervisor: [300.0, 718.5, 348.0, 733.5],
       qc:         [424.0, 718.5, 468.0, 733.5]
-    }
+    },
+    sigBoxes: { leader: [70.0, 735.0, 185.0, 757.0], supervisor: [241.0, 735.0, 345.0, 757.0], qc: [400.0, 735.0, 466.0, 757.0] }
   },
 
   rm_reject: {
@@ -417,7 +547,8 @@ const FORM_DEFS = {
       regNo:     [596.0, 133.5, 722.0, 146.5],
       handedBy:  [100.0, 484.5, 218.0, 499.0],
       checkedQc: [252.0, 484.5, 393.0, 499.0]
-    }
+    },
+    sigBoxes: { handedBy: [122.0, 462.0, 218.0, 484.0], checkedQc: [295.0, 462.0, 394.0, 484.0] }
   },
 
   batch_l1: {
@@ -454,7 +585,8 @@ const FORM_DEFS = {
       product:   [428.0, 115.0, 563.0, 130.0],
       workOrder: [115.0, 132.5, 304.0, 147.5],
       prodCode:  [426.0, 132.0, 563.0, 147.0]
-    }
+    },
+    sigBoxes: { leader: [83.0, 728.0, 194.0, 756.0], verifier: [83.0, 777.0, 194.0, 805.0] }
   },
 
   fg_reject: {
@@ -485,7 +617,8 @@ const FORM_DEFS = {
       product:    [618.0, 101.0, 751.0, 115.0],
       handedBy:   [72.0, 514.5, 197.0, 530.5],
       verifiedQc: [235.0, 514.5, 393.0, 530.5]
-    }
+    },
+    sigBoxes: { handedBy: [96.0, 489.0, 197.0, 514.0], verifiedQc: [300.0, 489.0, 393.0, 514.0] }
   },
 
   overtails: {
@@ -518,6 +651,7 @@ const FORM_DEFS = {
       product:     [396.0, 90.5, 750.0, 106.5],
       verifiedQc:  [99.0, 532.0, 322.0, 545.5],
       approvedMgt: [439.0, 520.5, 750.0, 534.5]
-    }
+    },
+    sigBoxes: { verifiedQc: [106.0, 520.5, 220.0, 534.5] }
   }
 };

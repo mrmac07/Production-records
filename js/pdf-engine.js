@@ -285,6 +285,49 @@ const PdfEngine = (() => {
     return list;
   }
 
+
+  function dataUrlToBytes(dataUrl) {
+    const parts = String(dataUrl || "").split(",");
+    if (parts.length < 2) return null;
+    const bin = atob(parts[1]);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return { bytes: arr, isJpg: /image\/jpe?g/i.test(parts[0]) };
+  }
+
+  async function buildSigCache(pdfDoc, settings) {
+    const cache = {};
+    const imgs = settings.signatures?.images || {};
+    for (const [name, dataUrl] of Object.entries(imgs)) {
+      if (!dataUrl) continue;
+      try {
+        const dec = dataUrlToBytes(dataUrl);
+        if (!dec) continue;
+        cache[name.trim().toLowerCase()] = dec.isJpg
+          ? await pdfDoc.embedJpg(dec.bytes)
+          : await pdfDoc.embedPng(dec.bytes);
+      } catch (e) {
+        console.warn("Could not embed signature for", name, e);
+      }
+    }
+    return cache;
+  }
+
+  function stampSignature(page, pageH, sigCache, staffName, box) {
+    if (!staffName || !box) return;
+    const img = sigCache[String(staffName).trim().toLowerCase()];
+    if (!img) return;
+    const [x0, top, x1, bottom] = box;
+    const maxW = Math.max(8, (x1 - x0) - 4);
+    const maxH = Math.max(8, (bottom - top) - 3);
+    const ratio = Math.min(maxW / img.width, maxH / img.height);
+    const drawW = img.width * ratio;
+    const drawH = img.height * ratio;
+    const drawX = x0 + (x1 - x0 - drawW) / 2;
+    const drawY = (pageH - bottom) + (bottom - top - drawH) / 2;
+    page.drawImage(img, { x: drawX, y: drawY, width: drawW, height: drawH });
+  }
+
   const yieldUi = () => new Promise(r => setTimeout(r, 0));
 
   async function buildPdfBytes(formKey, state, templateBytes, settings, helpers, onProgress) {
@@ -293,10 +336,13 @@ const PdfEngine = (() => {
     const formFontSize = Number(settings.fontSizes?.[formKey]) || 14;
     const useBoldFont = (settings.shared?.textWeight === "bold");
     const stdFont = useBoldFont ? StandardFonts.HelveticaBold : StandardFonts.Helvetica;
+    const sigEnabled = Boolean(settings.signatures?.enabledForms?.[formKey]);
 
     if (cfg.type === "batch_l1") {
       const minDig = settings.shared?.batchMinDigits || 2;
-      const batchNums = buildBatchNumbers(state.meta.batchFrom, state.meta.batchTo, minDig);
+      const batchNums = state.meta.useBatchRange
+        ? buildBatchNumbers(state.meta.batchFrom, state.meta.batchTo, minDig)
+        : [""];
       const total = batchNums.length;
       if (onProgress) onProgress(0, total, `Preparing ${total} page${total > 1 ? "s" : ""}…`);
       await yieldUi();
@@ -304,12 +350,18 @@ const PdfEngine = (() => {
       const outDoc = await PDFDocument.create();
       const tplDoc = await PDFDocument.load(templateBytes);
       const font = await outDoc.embedFont(stdFont);
+      const sigCache = sigEnabled ? await buildSigCache(outDoc, settings) : {};
 
       for (let i = 0; i < total; i++) {
         const [copiedPage] = await outDoc.copyPages(tplDoc, [0]);
         outDoc.addPage(copiedPage);
         const w = createPageWriter(outDoc, copiedPage, font, cfg, settings.shared, formFontSize);
         renderBatchL1Page(w, cfg, state, batchNums[i], formFontSize);
+
+        if (sigEnabled && cfg.sigBoxes) {
+          stampSignature(copiedPage, cfg.pageHeight, sigCache, state.meta.sigLeader, cfg.sigBoxes.leader);
+          stampSignature(copiedPage, cfg.pageHeight, sigCache, state.meta.sigVerifier, cfg.sigBoxes.verifier);
+        }
 
         if (onProgress && (i % 4 === 0 || i === total - 1)) {
           onProgress(i + 1, total, `Generating page ${i + 1} of ${total}…`);
@@ -327,13 +379,44 @@ const PdfEngine = (() => {
     const pdfDoc = await PDFDocument.load(templateBytes);
     const page = pdfDoc.getPages()[0];
     const font = await pdfDoc.embedFont(stdFont);
+    const sigCache = sigEnabled ? await buildSigCache(pdfDoc, settings) : {};
     const w = createPageWriter(pdfDoc, page, font, cfg, settings.shared, formFontSize);
 
-    if (cfg.type === "pfo_pco") renderPfoPcoPage(w, cfg, state, formFontSize, helpers);
-    else if (cfg.type === "rm_balance") renderRmBalancePage(w, cfg, state, formFontSize, settings);
-    else if (cfg.type === "rm_reject") renderRmRejectPage(w, cfg, state, formFontSize, settings);
-    else if (cfg.type === "fg_reject") renderFgRejectPage(w, cfg, state, formFontSize);
-    else if (cfg.type === "overtails") renderOvertailsPage(w, cfg, state, formFontSize);
+    if (cfg.type === "pfo_pco") {
+      renderPfoPcoPage(w, cfg, state, formFontSize, helpers);
+      if (sigEnabled && cfg.sigColX) {
+        state.rows.forEach((row, idx) => {
+          if (!row.active || idx >= cfg.rowBounds.length) return;
+          const rb = cfg.rowBounds[idx];
+          stampSignature(page, cfg.pageHeight, sigCache, row.sigSup, [cfg.sigColX.sup[0], rb.top + 8, cfg.sigColX.sup[1], rb.bottom - 8]);
+          stampSignature(page, cfg.pageHeight, sigCache, row.sigQc,  [cfg.sigColX.qc[0],  rb.top + 8, cfg.sigColX.qc[1],  rb.bottom - 8]);
+        });
+      }
+    } else if (cfg.type === "rm_balance") {
+      renderRmBalancePage(w, cfg, state, formFontSize, settings);
+      if (sigEnabled && cfg.sigBoxes) {
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.leader, cfg.sigBoxes.leader);
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.supervisor, cfg.sigBoxes.supervisor);
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.qc, cfg.sigBoxes.qc);
+      }
+    } else if (cfg.type === "rm_reject") {
+      renderRmRejectPage(w, cfg, state, formFontSize, settings);
+      if (sigEnabled && cfg.sigBoxes) {
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.handedBy, cfg.sigBoxes.handedBy);
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.checkedQc, cfg.sigBoxes.checkedQc);
+      }
+    } else if (cfg.type === "fg_reject") {
+      renderFgRejectPage(w, cfg, state, formFontSize);
+      if (sigEnabled && cfg.sigBoxes) {
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.handedBy, cfg.sigBoxes.handedBy);
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.verifiedQc, cfg.sigBoxes.verifiedQc);
+      }
+    } else if (cfg.type === "overtails") {
+      renderOvertailsPage(w, cfg, state, formFontSize);
+      if (sigEnabled && cfg.sigBoxes) {
+        stampSignature(page, cfg.pageHeight, sigCache, state.meta.verifiedQc, cfg.sigBoxes.verifiedQc);
+      }
+    }
 
     if (onProgress) onProgress(1, 1, "Finalizing PDF…");
     await yieldUi();
