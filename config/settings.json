@@ -1,5 +1,5 @@
 {
-  "configVersion": 20,
+  "configVersion": 21,
   "formOrder": [
     "pfo",
     "pco",
@@ -32,7 +32,7 @@
       "title": "Production Raw Material Balance Record"
     },
     "rm_reject": {
-      "shortCode": "RM Reject",
+      "shortCode": "RM Rejection",
       "title": "Rejected Raw Material Record"
     },
     "batch_l1": {
@@ -40,7 +40,7 @@
       "title": "Production Batch Record"
     },
     "fg_reject": {
-      "shortCode": "FG Reject",
+      "shortCode": "FG Rejection",
       "title": "Rejected Finished Product Record"
     },
     "overtails": {
