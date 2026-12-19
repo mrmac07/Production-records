@@ -1,5 +1,5 @@
 {
-  "configVersion": 6,
+  "configVersion": 7,
   "formOrder": [
     "pfo",
     "pco",
@@ -17,6 +17,133 @@
     "batch_l1": "Production Batch Record",
     "fg_reject": "Rejected Finished Product Record",
     "overtails": "ANBP_PROD_F019 Overtails Record"
+  },
+  "formLabels": {
+    "pfo": {
+      "shortCode": "PFO",
+      "title": "Flush Out Record"
+    },
+    "pco": {
+      "shortCode": "PCO",
+      "title": "Change Over Record"
+    },
+    "rm_balance": {
+      "shortCode": "Production Balance",
+      "title": "Production Raw Material Balance Record"
+    },
+    "rm_reject": {
+      "shortCode": "RM Reject",
+      "title": "Rejected Raw Material Record"
+    },
+    "batch_l1": {
+      "shortCode": "Batch L1",
+      "title": "Production Batch Record (Line 1)"
+    },
+    "fg_reject": {
+      "shortCode": "FG Reject",
+      "title": "Rejected Finished Product Record"
+    },
+    "overtails": {
+      "shortCode": "Overtails",
+      "title": "Overtails Record (PSO)"
+    }
+  },
+  "tableHeaders": {
+    "pfo": {
+      "col1": "Flush Out Date, Time, Line no.",
+      "group1": "To Flush Out",
+      "group2": "Powder Used For Flush Out",
+      "group3": "After Flush Out",
+      "prevWo": "Previous W/O",
+      "nextWo": "Next W/O",
+      "powderName": "Powder Name",
+      "lotNo": "Lot No.",
+      "unitWt": "Unit Wt (kg)",
+      "comp": "Powder Composition",
+      "qtyAfter": "Qty (bag)",
+      "sig": "Signature",
+      "lotCol": "Lot No. (PFO-xxxx)",
+      "remarks": "Remarks"
+    },
+    "pco": {
+      "col1": "Change Over Date, Time, Line no.",
+      "group1": "To Change Over",
+      "group2": "Powder Used For Change Over",
+      "group3": "After Change Over",
+      "prevWo": "Previous W/O",
+      "nextWo": "Next W/O",
+      "powderName": "Powder Name",
+      "lotNo": "Lot No.",
+      "unitWt": "Unit Wt (kg)",
+      "comp": "Powder Composition",
+      "qtyAfter": "Qty (bag)",
+      "sig": "Signature & Date",
+      "lotCol": "Lot No. (PCO-xxxx)",
+      "remarks": "Remarks"
+    },
+    "rm_balance": {
+      "sn": "S/N",
+      "material": "Raw Material",
+      "lotNo": "Lot No",
+      "qtyGroup": "Quantity (Bag/Bin)",
+      "good": "Good",
+      "damage": "Damage",
+      "unitWt": "Unit Weight (kg)",
+      "totalWt": "Total Weight (kg)",
+      "location": "Location",
+      "remarks": "Remarks"
+    },
+    "rm_reject": {
+      "sn": "S/N",
+      "desc": "Raw Material / Packaging Material Description",
+      "groupNo": "Group No.",
+      "lotNo": "Lot No.",
+      "qty": "Qty (Bin/Bag/Pcs)",
+      "unitWt": "Unit wt (Kg)/Pcs",
+      "location": "Location",
+      "defect": "Description of Defect",
+      "action": "QA/QC Recommended Action"
+    },
+    "batch_l1": {
+      "groupNo": "Group No.",
+      "lotNo": "Lot No.",
+      "desc": "Description of raw material",
+      "preWeigh": "Pre-weighing (✓ if yes)",
+      "unitWt": "Unit weight (kg)",
+      "qtyBag": "Qty of bag",
+      "totalAmt": "Total amount (kg)"
+    },
+    "fg_reject": {
+      "sn": "S/N",
+      "lotNo": "Lot No",
+      "qty": "Qty (Bin/Bag)",
+      "unitWt": "Unit Wt (Kg)",
+      "defect": "Description of Defect",
+      "action": "QA/QC Recommended Action"
+    },
+    "overtails": {
+      "sn": "S/N",
+      "date": "Date",
+      "shift": "Shift No.",
+      "unitWt": "Unit Wt (kg)",
+      "noBag": "No. of Bag",
+      "action": "Recommended Action by Supervisor",
+      "checkedSup": "Checked by Supervisor",
+      "psoLot": "Lot No. (PSO-xxxx)",
+      "remarks": "Remarks"
+    }
+  },
+  "signatures": {
+    "enabledForms": {
+      "pfo": false,
+      "pco": false,
+      "rm_balance": false,
+      "rm_reject": false,
+      "batch_l1": true,
+      "fg_reject": false,
+      "overtails": false
+    },
+    "images": {}
   },
   "staff": {
     "supervisors": [
@@ -36,9 +163,10 @@
   },
   "chips": {
     "rmRejectActions": [
-      "Unfit, dispose immediately with management's approval",
+      "Unfit, dispose immediately with management's approval.",
       "Unfit, sell to third party.",
-      "Torn, keep in 5PW"
+      "Torn, keep in 5P.",
+      "Others, Keep in 5P."
     ],
     "rmBalanceRemarks": [
       "BBAG-25Kgs",
@@ -46,8 +174,7 @@
       "25Kgs"
     ],
     "locations": [
-      "5P",
-      "5PW"
+      "5P"
     ]
   },
   "pfo": {
@@ -164,135 +291,8 @@
   "shared": {
     "woPrefix": "PRD26-0",
     "ignorePrefixes": "GL",
-    "textColor": "#0077D4",
-    "textWeight": "medium",
-    "batchMinDigits": 2
-  },
-  "signatures": {
-    "enabledForms": {
-      "pfo": false,
-      "pco": false,
-      "rm_balance": false,
-      "rm_reject": false,
-      "batch_l1": true,
-      "fg_reject": false,
-      "overtails": false
-    },
-    "images": {}
-  },
-  "formLabels": {
-    "pfo": {
-      "shortCode": "PFO",
-      "title": "Flush Out Record"
-    },
-    "pco": {
-      "shortCode": "PCO",
-      "title": "Change Over Record"
-    },
-    "rm_balance": {
-      "shortCode": "Production Balance",
-      "title": "Production Raw Material Balance Record"
-    },
-    "rm_reject": {
-      "shortCode": "RM Reject",
-      "title": "Rejected Raw Material Record"
-    },
-    "batch_l1": {
-      "shortCode": "Batch L1",
-      "title": "Production Batch Record (Line 1)"
-    },
-    "fg_reject": {
-      "shortCode": "FG Reject",
-      "title": "Rejected Finished Product Record"
-    },
-    "overtails": {
-      "shortCode": "Overtails",
-      "title": "Overtails Record (PSO)"
-    }
-  },
-  "tableHeaders": {
-    "pfo": {
-      "col1": "Flush Out Date, Time, Line no.",
-      "group1": "To Flush Out",
-      "group2": "Powder Used For Flush Out",
-      "group3": "After Flush Out",
-      "prevWo": "Previous W/O",
-      "nextWo": "Next W/O",
-      "powderName": "Powder Name",
-      "lotNo": "Lot No.",
-      "unitWt": "Unit Wt (kg)",
-      "comp": "Powder Composition",
-      "qtyAfter": "Qty (bag)",
-      "sig": "Signature",
-      "lotCol": "Lot No. (PFO-xxxx)",
-      "remarks": "Remarks"
-    },
-    "pco": {
-      "col1": "Change Over Date, Time, Line no.",
-      "group1": "To Change Over",
-      "group2": "Powder Used For Change Over",
-      "group3": "After Change Over",
-      "prevWo": "Previous W/O",
-      "nextWo": "Next W/O",
-      "powderName": "Powder Name",
-      "lotNo": "Lot No.",
-      "unitWt": "Unit Wt (kg)",
-      "comp": "Powder Composition",
-      "qtyAfter": "Qty (bag)",
-      "sig": "Signature & Date",
-      "lotCol": "Lot No. (PCO-xxxx)",
-      "remarks": "Remarks"
-    },
-    "rm_balance": {
-      "sn": "S/N",
-      "material": "Raw Material",
-      "lotNo": "Lot No",
-      "qtyGroup": "Quantity (Bag/Bin)",
-      "good": "Good",
-      "damage": "Damage",
-      "unitWt": "Unit Weight (kg)",
-      "totalWt": "Total Weight (kg)",
-      "location": "Location",
-      "remarks": "Remarks"
-    },
-    "rm_reject": {
-      "sn": "S/N",
-      "desc": "Raw Material / Packaging Material Description",
-      "groupNo": "Group No.",
-      "lotNo": "Lot No.",
-      "qty": "Qty (Bin/Bag/Pcs)",
-      "unitWt": "Unit wt (Kg)/Pcs",
-      "location": "Location",
-      "defect": "Description of Defect",
-      "action": "QA/QC Recommended Action"
-    },
-    "batch_l1": {
-      "groupNo": "Group No.",
-      "lotNo": "Lot No.",
-      "desc": "Description of raw material",
-      "preWeigh": "Pre-weighing (\u2713 if yes)",
-      "unitWt": "Unit weight (kg)",
-      "qtyBag": "Qty of bag",
-      "totalAmt": "Total amount (kg)"
-    },
-    "fg_reject": {
-      "sn": "S/N",
-      "lotNo": "Lot No",
-      "qty": "Qty (Bin/Bag)",
-      "unitWt": "Unit Wt (Kg)",
-      "defect": "Description of Defect",
-      "action": "QA/QC Recommended Action"
-    },
-    "overtails": {
-      "sn": "S/N",
-      "date": "Date",
-      "shift": "Shift No.",
-      "unitWt": "Unit Wt (kg)",
-      "noBag": "No. of Bag",
-      "action": "Recommended Action by Supervisor",
-      "checkedSup": "Checked by Supervisor",
-      "psoLot": "Lot No. (PSO-xxxx)",
-      "remarks": "Remarks"
-    }
+    "batchMinDigits": 2,
+    "textColor": "#0077d4",
+    "textWeight": "medium"
   }
 }
