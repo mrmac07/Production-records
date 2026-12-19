@@ -1,5 +1,5 @@
 {
-  "configVersion": 7,
+  "configVersion": 16,
   "formOrder": [
     "pfo",
     "pco",
@@ -16,7 +16,7 @@
     "rm_reject": "Rejected Raw Material Record",
     "batch_l1": "Production Batch Record",
     "fg_reject": "Rejected Finished Product Record",
-    "overtails": "ANBP_PROD_F019 Overtails Record"
+    "overtails": "Overtails Record"
   },
   "formLabels": {
     "pfo": {
