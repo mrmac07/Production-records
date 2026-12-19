@@ -1,5 +1,5 @@
 {
-  "configVersion": 9,
+  "configVersion": 10,
   "formOrder": [
     "pfo",
     "pco",
@@ -27,9 +27,10 @@
   },
   "chips": {
     "rmRejectActions": [
-      "Unfit, dispose immediately with management's approval",
+      "Unfit, to be disposed immediately with management's approval",
       "Unfit, sell to third party.",
-      "Torn, keep in 5PW"
+      "Torn, keep in 5P.",
+      "Others, Keep in 5P."
     ],
     "locations": [
       "5P"
