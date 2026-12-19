@@ -1,5 +1,5 @@
 {
-  "configVersion": 5,
+  "configVersion": 7,
   "formOrder": [
     "pfo",
     "pco",
@@ -53,13 +53,13 @@
     "remarks": "Others, Keep in 5P. Reserved for next flush out."
   },
   "fontSizes": {
-    "pfo": 14,
-    "pco": 14,
-    "rm_balance": 14,
-    "rm_reject": 14,
-    "batch_l1": 14,
-    "fg_reject": 14,
-    "overtails": 14
+    "pfo": 11,
+    "pco": 11,
+    "rm_balance": 10,
+    "rm_reject": 10,
+    "batch_l1": 10,
+    "fg_reject": 10,
+    "overtails": 10
   },
   "prefixes": {
     "rmBal_wo": "PRD26-0",
