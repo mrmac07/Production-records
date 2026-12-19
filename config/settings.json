@@ -1,5 +1,5 @@
 {
-  "configVersion": 4,
+  "configVersion": 5,
   "formOrder": [
     "pfo",
     "pco",
@@ -118,8 +118,8 @@
   "shared": {
     "woPrefix": "PRD26-0",
     "ignorePrefixes": "GL",
-    "textColor": "#0077D4",
-    "textWeight": "medium",
-    "batchMinDigits": 2
+    "batchMinDigits": 2,
+    "textColor": "#0077d4",
+    "textWeight": "medium"
   }
 }
