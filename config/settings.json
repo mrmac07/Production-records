@@ -1,5 +1,5 @@
 {
-  "configVersion": 8,
+  "configVersion": 9,
   "formOrder": [
     "pfo",
     "pco",
@@ -32,8 +32,7 @@
       "Torn, keep in 5PW"
     ],
     "locations": [
-      "5P",
-      "5PW"
+      "5P"
     ]
   },
   "pfo": {
