@@ -1,5 +1,5 @@
 {
-  "configVersion": 16,
+  "configVersion": 17,
   "formOrder": [
     "pfo",
     "pco",
@@ -36,8 +36,8 @@
       "title": "Rejected Raw Material Record"
     },
     "batch_l1": {
-      "shortCode": "Batch L1",
-      "title": "Production Batch Record (Line 1)"
+      "shortCode": "Batching Sheet",
+      "title": "Production Batch Record"
     },
     "fg_reject": {
       "shortCode": "FG Reject",
