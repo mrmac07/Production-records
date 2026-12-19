@@ -1,8 +1,8 @@
 // ============================================================
-// ANBROS Production Records Suite (v3) — All 7 Forms & Exact Coordinates
+// ANBROS Production Records Suite (v5) — All 7 Forms & Exact Coordinates
 // ============================================================
 const FALLBACK_SETTINGS = {
-  "configVersion": 4,
+  "configVersion": 5,
   "formOrder": [
     "pfo",
     "pco",
@@ -12,6 +12,15 @@ const FALLBACK_SETTINGS = {
     "fg_reject",
     "overtails"
   ],
+  "docNames": {
+    "pfo": "FLUSH OUT RECORD",
+    "pco": "CHANGE OVER RECORD",
+    "rm_balance": "Production Raw Material Balance Record",
+    "rm_reject": "Rejected Raw Material Record",
+    "batch_l1": "Production Batch Record",
+    "fg_reject": "Rejected Finished Product Record",
+    "overtails": "ANBP_PROD_F019 Overtails Record"
+  },
   "staff": {
     "supervisors": [
       "Anson",
@@ -33,6 +42,11 @@ const FALLBACK_SETTINGS = {
       "Unfit, dispose immediately with management's approval",
       "Unfit, sell to third party.",
       "Torn, keep in 5PW"
+    ],
+    "rmBalanceRemarks": [
+      "BBAG-25Kgs",
+      "BBAG",
+      "25Kgs"
     ],
     "locations": [
       "5P",
@@ -67,12 +81,17 @@ const FALLBACK_SETTINGS = {
   "prefixes": {
     "rmBal_wo": "PRD26-0",
     "rmBal_product": "",
-    "rmBal_location": "",
+    "rmBal_location": "5P",
+    "rmBal_unitWt": "",
+    "rmBal_remarks": "",
     "rmRej_wo": "",
     "rmRej_po": "",
     "rmRej_product": "",
     "rmRej_reg": "",
-    "rmRej_location": "",
+    "rmRej_location": "5P",
+    "rmRej_unitWt": "",
+    "batch_from": "",
+    "batch_to": "",
     "batch_date": "",
     "batch_wo": "PRD26-0",
     "batch_product": "",
@@ -85,12 +104,14 @@ const FALLBACK_SETTINGS = {
     "over_wo": "",
     "over_product": "",
     "over_lot": "",
+    "over_unitWt": "",
     "over_noBag": "",
     "over_action": "",
     "over_remarks": "",
     "over_approvedMgt": ""
   },
   "placeholders": {
+    "pfo_date": "DD/MM/YYYY",
     "pfo_time": "10:15 pm",
     "pfo_prevProd": "GL-WPC",
     "pfo_nextProd": "GL SMP",
@@ -98,25 +119,50 @@ const FALLBACK_SETTINGS = {
     "rmBal_wo": "PRD26-0858",
     "rmBal_product": "e.g. GL-MPF",
     "rmBal_material": "Raw material name",
+    "rmBal_lot": "Lot No(s)",
     "rmBal_good": "e.g. 08 -> 08 Bags",
+    "rmBal_unitWt": "25",
+    "rmBal_location": "5P",
+    "rmBal_remarks": "Remarks or tap bubble",
     "rmRej_date": "DD.MM.YYYY",
     "rmRej_wo": "PRD26-0846",
     "rmRej_po": "e.g. 00527B1",
     "rmRej_product": "e.g. WHOLE MILK POWDER",
     "rmRej_reg": "Optional",
+    "rmRej_desc": "Material description",
+    "rmRej_lot": "Lot No",
+    "rmRej_unitWt": "25",
+    "rmRej_location": "5P",
+    "rmRej_defect": "Defect description",
+    "rmRej_action": "Recommended action",
+    "batch_from": "01",
+    "batch_to": "250",
     "batch_date": "e.g. /12/2026 or blank",
     "batch_wo": "PRD26-0858",
     "batch_product": "e.g. Plain Bag GL MPF",
     "batch_code": "e.g. REG12108B",
     "batch_lot": "Lot No(s)",
     "batch_desc": "Raw material description",
+    "batch_unitWt": "25",
+    "batch_qty": "04",
     "fgRej_date": "DD.MM.YYYY",
     "fgRej_wo": "PRD26-0359",
     "fgRej_product": "e.g. AMPEC STOCKFOOD",
     "fgRej_lot": "e.g. REG11621B019",
+    "fgRej_qty": "48",
+    "fgRej_unitWt": "25",
+    "fgRej_defect": "Description of defect",
+    "fgRej_action": "Recommended action",
     "over_wo": "PRD26-0475",
     "over_product": "e.g. GoldLeaf SMP",
-    "over_lot": "PSO-1179"
+    "over_date": "DD/MM/YYYY",
+    "over_shift": "1st / 2nd",
+    "over_unitWt": "300",
+    "over_noBag": "01 BBAG",
+    "over_action": "Recommended action",
+    "over_lot": "PSO-1179",
+    "over_remarks": "Remarks",
+    "over_approvedMgt": "Leave blank or enter note"
   },
   "shared": {
     "woPrefix": "PRD26-0",
@@ -127,15 +173,30 @@ const FALLBACK_SETTINGS = {
   }
 };
 
+const DOC_NAME_LABELS = [
+  ["pfo", "PFO — Flush Out Record Filename Prefix"],
+  ["pco", "PCO — Change Over Record Filename Prefix"],
+  ["rm_balance", "Production Balance — Filename Prefix"],
+  ["rm_reject", "Rejected Raw Material — Filename Prefix"],
+  ["batch_l1", "Batch Record (Line 1) — Fallback Filename"],
+  ["fg_reject", "Rejected Finished Product — Filename Prefix"],
+  ["overtails", "Overtails (PSO) — Filename Prefix"]
+];
+
 const PREFIX_LABELS = [
-  ["rmBal_wo", "RM Balance — Work Order Prefix"],
-  ["rmBal_product", "RM Balance — Finished Product Prefix"],
-  ["rmBal_location", "RM Balance — Default Location"],
+  ["rmBal_wo", "Production Balance — Work Order Prefix"],
+  ["rmBal_product", "Production Balance — Finished Product Prefix"],
+  ["rmBal_location", "Production Balance — Default Location"],
+  ["rmBal_unitWt", "Production Balance — Default Unit Wt"],
+  ["rmBal_remarks", "Production Balance — Default Remarks"],
   ["rmRej_wo", "RM Reject — Work Order Prefix"],
   ["rmRej_po", "RM Reject — PO No. Prefix"],
   ["rmRej_product", "RM Reject — Finished Product Prefix"],
   ["rmRej_reg", "RM Reject — REG No. Prefix"],
   ["rmRej_location", "RM Reject — Default Location"],
+  ["rmRej_unitWt", "RM Reject — Default Unit Wt"],
+  ["batch_from", "Batch L1 — Default From Batch No."],
+  ["batch_to", "Batch L1 — Default To Batch No."],
   ["batch_date", "Batch L1 — Batching Date Prefix (e.g. /12/2026)"],
   ["batch_wo", "Batch L1 — Work Order Prefix"],
   ["batch_product", "Batch L1 — Finished Product Name Prefix"],
@@ -148,6 +209,7 @@ const PREFIX_LABELS = [
   ["over_wo", "Overtails — Work Order Prefix"],
   ["over_product", "Overtails — Product Name Prefix"],
   ["over_lot", "Overtails — PSO Lot No. Prefix"],
+  ["over_unitWt", "Overtails — Default Unit Wt"],
   ["over_noBag", "Overtails — Default No. of Bag"],
   ["over_action", "Overtails — Default Action"],
   ["over_remarks", "Overtails — Default Remarks"],
@@ -155,32 +217,58 @@ const PREFIX_LABELS = [
 ];
 
 const PLACEHOLDER_LABELS = [
+  ["pfo_date", "PFO / PCO — Date Guide"],
   ["pfo_time", "PFO / PCO — Time Guide"],
   ["pfo_prevProd", "PFO / PCO — Prev W/O Product Guide"],
   ["pfo_nextProd", "PFO / PCO — Next W/O Product Guide"],
-  ["rmBal_date", "RM Balance — Record Date Guide"],
-  ["rmBal_wo", "RM Balance — Work Order Guide"],
-  ["rmBal_product", "RM Balance — Finished Product Guide"],
-  ["rmBal_material", "RM Balance — Raw Material Guide"],
-  ["rmBal_good", "RM Balance — Good Qty Guide"],
+  ["rmBal_date", "Production Balance — Record Date Guide"],
+  ["rmBal_wo", "Production Balance — Work Order Guide"],
+  ["rmBal_product", "Production Balance — Finished Product Guide"],
+  ["rmBal_material", "Production Balance — Raw Material Guide"],
+  ["rmBal_lot", "Production Balance — Lot No. Guide"],
+  ["rmBal_good", "Production Balance — Good Qty Guide"],
+  ["rmBal_unitWt", "Production Balance — Unit Wt Guide"],
+  ["rmBal_location", "Production Balance — Location Guide"],
+  ["rmBal_remarks", "Production Balance — Remarks Guide"],
   ["rmRej_date", "RM Reject — Date Guide"],
   ["rmRej_wo", "RM Reject — Work Order Guide"],
   ["rmRej_po", "RM Reject — PO No. Guide"],
   ["rmRej_product", "RM Reject — Finished Product Guide"],
   ["rmRej_reg", "RM Reject — REG No. Guide"],
+  ["rmRej_desc", "RM Reject — Material Description Guide"],
+  ["rmRej_lot", "RM Reject — Lot No. Guide"],
+  ["rmRej_unitWt", "RM Reject — Unit Wt Guide"],
+  ["rmRej_location", "RM Reject — Location Guide"],
+  ["rmRej_defect", "RM Reject — Defect Description Guide"],
+  ["rmRej_action", "RM Reject — Recommended Action Guide"],
+  ["batch_from", "Batch L1 — From Batch No. Guide"],
+  ["batch_to", "Batch L1 — To Batch No. Guide"],
   ["batch_date", "Batch L1 — Batching Date Guide"],
   ["batch_wo", "Batch L1 — Work Order Guide"],
   ["batch_product", "Batch L1 — Finished Product Name Guide"],
   ["batch_code", "Batch L1 — Finished Product Code Guide"],
   ["batch_lot", "Batch L1 — Lot No. Guide"],
   ["batch_desc", "Batch L1 — Raw Material Desc Guide"],
+  ["batch_unitWt", "Batch L1 — Unit Weight Guide"],
+  ["batch_qty", "Batch L1 — Qty of Bag Guide"],
   ["fgRej_date", "FG Reject — Date Guide"],
   ["fgRej_wo", "FG Reject — Work Order Guide"],
   ["fgRej_product", "FG Reject — Finished Product Guide"],
   ["fgRej_lot", "FG Reject — Lot No. Guide"],
+  ["fgRej_qty", "FG Reject — Qty Guide"],
+  ["fgRej_unitWt", "FG Reject — Unit Wt Guide"],
+  ["fgRej_defect", "FG Reject — Defect Description Guide"],
+  ["fgRej_action", "FG Reject — Recommended Action Guide"],
   ["over_wo", "Overtails — Work Order Guide"],
   ["over_product", "Overtails — Product Name Guide"],
-  ["over_lot", "Overtails — PSO Lot No. Guide"]
+  ["over_date", "Overtails — Date Guide"],
+  ["over_shift", "Overtails — Shift Guide"],
+  ["over_unitWt", "Overtails — Unit Wt Guide"],
+  ["over_noBag", "Overtails — No. of Bag Guide"],
+  ["over_action", "Overtails — Recommended Action Guide"],
+  ["over_lot", "Overtails — PSO Lot No. Guide"],
+  ["over_remarks", "Overtails — Remarks Guide"],
+  ["over_approvedMgt", "Overtails — Management Note Guide"]
 ];
 
 const FORM_DEFS = {
@@ -263,10 +351,10 @@ const FORM_DEFS = {
   rm_balance: {
     key: "rm_balance",
     type: "rm_balance",
-    shortCode: "RM Balance",
-    title: "Raw Material Balance Record",
+    shortCode: "Production Balance",
+    title: "Production Raw Material Balance Record",
     docNo: "ANBP/PROD/F015 (Issue 03)",
-    filePrefix: "Raw Material Balance Record",
+    filePrefix: "Production Raw Material Balance Record",
     templatePath: "./templates/Production Raw Material Balance Record.pdf",
     templateName: "Production Raw Material Balance Record.pdf",
     tileTheme: "theme-green",
@@ -362,7 +450,7 @@ const FORM_DEFS = {
     metaBoxes: {
       batchNo:   [145.0, 98.5, 304.0, 113.5],
       shiftNo:   [357.0, 98.0, 562.0, 113.0],
-      batchDate: [138.0, 115.5, 304.0, 130.5],
+      batchDate: [125.0, 115.5, 304.0, 130.5],
       product:   [428.0, 115.0, 563.0, 130.0],
       workOrder: [115.0, 132.5, 304.0, 147.5],
       prodCode:  [426.0, 132.0, 563.0, 147.0]

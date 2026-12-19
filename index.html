@@ -7,8 +7,9 @@
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
 <meta name="theme-color" content="#0077D4" />
-<link rel="stylesheet" href="./css/styles.css?v=4" />
+<link rel="stylesheet" href="./css/styles.css?v=5" />
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
 
@@ -32,7 +33,7 @@
       <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin Panel</span></button>
     </nav>
 
-    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v4</strong></div>
+    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v5</strong></div>
   </aside>
 
   <!-- MAIN COLUMN -->
@@ -118,7 +119,7 @@
   </div>
 </div>
 
-<!-- PDF PREVIEW MODAL -->
+<!-- PDF PREVIEW MODAL (PDF.js Canvas — Never blocked by Edge!) -->
 <div class="modal-backdrop" id="previewModal">
   <div class="modal modal-xl">
     <div class="modal-head">
@@ -128,7 +129,34 @@
         <button type="button" class="btn btn-sm" id="btnClosePreview">✕ Close</button>
       </div>
     </div>
-    <iframe id="previewFrame" class="preview-frame" title="PDF Preview"></iframe>
+    <div class="preview-toolbar">
+      <div class="preview-nav">
+        <button type="button" class="btn btn-sm" id="btnPrevPage">◀ Prev</button>
+        <span>Page</span>
+        <input type="number" id="previewPageInput" min="1" value="1" />
+        <span id="previewPageTotal">of 1</span>
+        <button type="button" class="btn btn-sm" id="btnNextPage">Next ▶</button>
+      </div>
+      <div class="preview-nav">
+        <button type="button" class="btn btn-sm" id="btnZoomOut">➖</button>
+        <span id="previewZoomPct">100%</span>
+        <button type="button" class="btn btn-sm" id="btnZoomIn">➕</button>
+      </div>
+    </div>
+    <div class="preview-canvas-wrap" id="previewCanvasWrap">
+      <canvas id="previewCanvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- GENERATION PROGRESS OVERLAY -->
+<div class="progress-backdrop" id="progressOverlay">
+  <div class="progress-card">
+    <div class="progress-spinner"></div>
+    <h3 id="progressTitle">Generating PDF…</h3>
+    <p id="progressText">Preparing pages…</p>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-pct" id="progressPct">0%</div>
   </div>
 </div>
 
@@ -209,6 +237,7 @@
       <button type="button" class="tab-btn" data-tab="staff">👥 Staff &amp; Chips</button>
       <button type="button" class="tab-btn" data-tab="pfo">PFO</button>
       <button type="button" class="tab-btn" data-tab="pco">PCO</button>
+      <button type="button" class="tab-btn" data-tab="docnames">📄 Doc Names</button>
       <button type="button" class="tab-btn" data-tab="prefixes">🏷️ Prefixes</button>
       <button type="button" class="tab-btn" data-tab="shared">🎨 Fonts &amp; Shared</button>
       <button type="button" class="tab-btn" data-tab="guides">💬 Field Guides</button>
@@ -228,6 +257,7 @@
         <div class="field-grp full"><label>QC Staff (comma-separated)</label><input type="text" id="admQc" /></div>
         <div class="field-grp full"><label>Batching Leaders (comma-separated)</label><input type="text" id="admLeaders" /></div>
         <div class="field-grp full"><label>Locations Quick Chips (comma-separated)</label><input type="text" id="admLocations" /></div>
+        <div class="field-grp full"><label>Production Balance — Remarks Bubbles (comma-separated)</label><input type="text" id="admRmBalRemarks" placeholder="BBAG-25Kgs, BBAG, 25Kgs" /></div>
         <div class="field-grp full"><label>Rejected Raw Material — Quick Action Chips (one per line)</label><textarea id="admRmActions" rows="4"></textarea></div>
       </div>
 
@@ -249,6 +279,14 @@
         <div class="field-grp"><label>Default Lot No.</label><input type="text" id="pcoLotNo" /></div>
         <div class="field-grp"><label>Default Unit Wt (kg)</label><input type="text" id="pcoUnitWt" /></div>
         <div class="field-grp full"><label>PCO Default Remarks</label><textarea id="pcoRemarks" rows="2"></textarea></div>
+      </div>
+
+      <!-- Editable Document Names (Filename Prefixes) Tab -->
+      <div class="modal-body hidden" id="admTab_docnames">
+        <div class="field-grp full">
+          <small style="color:var(--muted);">Customize the default downloaded PDF document name prefix for each form. Push to GitHub to apply to all users.</small>
+        </div>
+        <div id="admDocNameGrid" style="display:contents;"></div>
       </div>
 
       <!-- Editable Field Prefixes Tab -->
@@ -318,8 +356,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./js/forms-config.js?v=4"></script>
-<script src="./js/pdf-engine.js?v=4"></script>
-<script src="./js/app.js?v=4"></script>
+<script src="./js/forms-config.js?v=5"></script>
+<script src="./js/pdf-engine.js?v=5"></script>
+<script src="./js/app.js?v=5"></script>
 </body>
 </html>

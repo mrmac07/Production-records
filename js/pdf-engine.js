@@ -1,9 +1,9 @@
 // ============================================================
-// ANBROS Native Edge FreeText PDF Engine (v3)
-// - Bolder text across all forms (Medium Bold default / Bold / Normal)
-// - Default font size 14 with smart per-cell fit & multi-row spillover
-// - Batch Record L1: Top sub-row alignment (not on middle dashed line),
-//   left-aligned Lot No., 16 dark boxes/page, up to 300 pages
+// ANBROS Native Edge FreeText PDF Engine (v5)
+// - Single editable FreeText box per multi-line field (no split boxes!)
+// - Top header UPPERCASE for WO, Product, REG, PO, Prod Code
+// - Default Location "5P" if blank on active rows
+// - Batch Record: If only "To" entered -> starts from 01; live progress callback
 // ============================================================
 const PdfEngine = (() => {
   function hexToRgb01(hex) {
@@ -44,6 +44,10 @@ const PdfEngine = (() => {
     return s;
   }
 
+  function up(val) {
+    return String(val || "").trim().toUpperCase();
+  }
+
   function wrapTextToLines(text, font, fontSize, maxWidth) {
     const rawLines = String(text || "").split(/\r?\n/);
     const out = [];
@@ -66,15 +70,6 @@ const PdfEngine = (() => {
     return out;
   }
 
-  function chunkLines(lines, linesPerRow) {
-    if (!lines || lines.length === 0) return [];
-    const chunks = [];
-    for (let i = 0; i < lines.length; i += linesPerRow) {
-      chunks.push(lines.slice(i, i + linesPerRow).join("\n"));
-    }
-    return chunks;
-  }
-
   function createPageWriter(pdfDoc, page, font, cfg, sharedSettings, formFontSize) {
     const { PDFName, PDFString, PDFNumber, PDFArray } = PDFLib;
     const { r, g, b } = hexToRgb01(sharedSettings.textColor);
@@ -82,7 +77,7 @@ const PdfEngine = (() => {
     const gStr = g.toFixed(6);
     const bStr = b.toFixed(6);
     const baseFontSize = Number(formFontSize) || 14;
-    const textWeight = sharedSettings.textWeight || "medium"; // "medium" | "bold" | "normal"
+    const textWeight = sharedSettings.textWeight || "medium";
     const nowPdfDate = formatPdfDateNow();
     const pageH = cfg.pageHeight;
 
@@ -119,15 +114,22 @@ const PdfEngine = (() => {
         maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
       }
 
-      let leading = opts.leadingFactor ? fontSize * opts.leadingFactor : fontSize * 1.16;
-      while (lines.length * leading > cellH - 1.2 && fontSize > minFont) {
-        fontSize -= 0.4;
-        leading = opts.leadingFactor ? fontSize * opts.leadingFactor : fontSize * 1.16;
+      let leading = opts.exactLeading
+        ? opts.exactLeading
+        : (opts.leadingFactor ? fontSize * opts.leadingFactor : fontSize * 1.16);
+
+      if (!opts.exactLeading) {
+        while (lines.length * leading > cellH - 1.2 && fontSize > minFont) {
+          fontSize -= 0.4;
+          leading = opts.leadingFactor ? fontSize * opts.leadingFactor : fontSize * 1.16;
+        }
       }
 
       maxLineW = Math.max(...lines.map(l => font.widthOfTextAtSize(l, fontSize)));
       const boxW = Math.min(cellW - (align === "left" ? padX : 0), maxLineW + 4.5);
-      const boxH = Math.min(cellH, lines.length * leading + 2.5);
+      const ascent = fontSize * 0.72;
+      const neededH = (lines.length - 1) * leading + fontSize + 3.0;
+      const boxH = opts.exactLeading ? Math.min(cellH, Math.max(neededH, cellH - 1.0)) : Math.min(cellH, lines.length * leading + 2.5);
 
       let rx1, rx2, ry1, ry2;
       if (align === "left") {
@@ -142,7 +144,7 @@ const PdfEngine = (() => {
       if (vAlign === "top") {
         const padTop = opts.padTop !== undefined ? opts.padTop : 2.0;
         ry2 = pageH - (top + padTop);
-        ry1 = Math.max(pageH - bottom + 1, ry2 - boxH);
+        ry1 = Math.max(pageH - bottom + 0.5, ry2 - boxH);
       } else {
         const cyPdf = pageH - (top + bottom) / 2;
         ry1 = cyPdf - boxH / 2;
@@ -158,7 +160,6 @@ const PdfEngine = (() => {
         `${rStr} ${gStr} ${bStr} RG`
       ];
 
-      // Medium Bold adds a crisp subtle stroke (2 Tr + 0.30 w) so blue text looks darker & bolder like Edge/Arial
       if (textWeight === "medium") {
         streamLines.push("0.45 w", "1 j", "1 J");
       }
@@ -168,11 +169,14 @@ const PdfEngine = (() => {
         streamLines.push("2 Tr");
       }
 
-      const ascent = fontSize * 0.72;
       const totalBlockH = (lines.length - 1) * leading + ascent;
-      const firstBaselineY = vAlign === "top"
-        ? (actualBoxH - ascent - 1.0)
-        : ((actualBoxH + totalBlockH) / 2 - ascent);
+      let firstBaselineY;
+      if (vAlign === "top") {
+        const firstOffset = opts.firstLineOffset !== undefined ? opts.firstLineOffset : (ascent + 1.0);
+        firstBaselineY = actualBoxH - firstOffset;
+      } else {
+        firstBaselineY = (actualBoxH + totalBlockH) / 2 - ascent;
+      }
 
       lines.forEach((line, i) => {
         const lw = font.widthOfTextAtSize(line, fontSize);
@@ -260,6 +264,7 @@ const PdfEngine = (() => {
     return clean.split("+").map(s => s.trim()).filter(Boolean).join("\n+\n");
   }
 
+  // If only "To" is entered -> start from 01 to To. If neither entered -> [""] (blank).
   function buildBatchNumbers(fromStr, toStr, minDigits = 2) {
     const f = String(fromStr || "").trim();
     const t = String(toStr || "").trim();
@@ -268,19 +273,21 @@ const PdfEngine = (() => {
     const fmtSingle = (s) => /^\d+$/.test(s) ? s.padStart(Math.max(padMin, s.length), "0") : s;
     if (!f && !t) return [""];
     if (f && !t) return [fmtSingle(f)];
-    if (!f && t) return [fmtSingle(t)];
 
-    const fNum = parseInt(f, 10), tNum = parseInt(t, 10);
-    if (isNaN(fNum) || isNaN(tNum) || tNum < fNum) return [fmtSingle(f)];
+    const fNum = f ? parseInt(f, 10) : 1;
+    const tNum = parseInt(t, 10);
+    if (isNaN(fNum) || isNaN(tNum) || tNum < fNum) return [fmtSingle(f || t)];
 
-    const padLen = Math.max(padMin, (f.startsWith("0") ? f.length : 0));
+    const padLen = Math.max(padMin, (f && f.startsWith("0") ? f.length : 0));
     const count = Math.min(300, tNum - fNum + 1);
     const list = [];
     for (let i = 0; i < count; i++) list.push(String(fNum + i).padStart(padLen, "0"));
     return list;
   }
 
-  async function buildPdfBytes(formKey, state, templateBytes, settings, helpers) {
+  const yieldUi = () => new Promise(r => setTimeout(r, 0));
+
+  async function buildPdfBytes(formKey, state, templateBytes, settings, helpers, onProgress) {
     const cfg = FORM_DEFS[formKey];
     const { PDFDocument, StandardFonts } = PDFLib;
     const formFontSize = Number(settings.fontSizes?.[formKey]) || 14;
@@ -290,18 +297,32 @@ const PdfEngine = (() => {
     if (cfg.type === "batch_l1") {
       const minDig = settings.shared?.batchMinDigits || 2;
       const batchNums = buildBatchNumbers(state.meta.batchFrom, state.meta.batchTo, minDig);
+      const total = batchNums.length;
+      if (onProgress) onProgress(0, total, `Preparing ${total} page${total > 1 ? "s" : ""}…`);
+      await yieldUi();
+
       const outDoc = await PDFDocument.create();
       const tplDoc = await PDFDocument.load(templateBytes);
       const font = await outDoc.embedFont(stdFont);
 
-      for (const bNum of batchNums) {
+      for (let i = 0; i < total; i++) {
         const [copiedPage] = await outDoc.copyPages(tplDoc, [0]);
         outDoc.addPage(copiedPage);
         const w = createPageWriter(outDoc, copiedPage, font, cfg, settings.shared, formFontSize);
-        renderBatchL1Page(w, cfg, state, bNum, formFontSize);
+        renderBatchL1Page(w, cfg, state, batchNums[i], formFontSize);
+
+        if (onProgress && (i % 4 === 0 || i === total - 1)) {
+          onProgress(i + 1, total, `Generating page ${i + 1} of ${total}…`);
+          await yieldUi();
+        }
       }
+      if (onProgress) onProgress(total, total, "Finalizing PDF file…");
+      await yieldUi();
       return await outDoc.save();
     }
+
+    if (onProgress) onProgress(0, 1, "Generating PDF…");
+    await yieldUi();
 
     const pdfDoc = await PDFDocument.load(templateBytes);
     const page = pdfDoc.getPages()[0];
@@ -309,18 +330,18 @@ const PdfEngine = (() => {
     const w = createPageWriter(pdfDoc, page, font, cfg, settings.shared, formFontSize);
 
     if (cfg.type === "pfo_pco") renderPfoPcoPage(w, cfg, state, formFontSize, helpers);
-    else if (cfg.type === "rm_balance") renderRmBalancePage(w, cfg, state, formFontSize);
-    else if (cfg.type === "rm_reject") renderRmRejectPage(w, cfg, state, formFontSize);
+    else if (cfg.type === "rm_balance") renderRmBalancePage(w, cfg, state, formFontSize, settings);
+    else if (cfg.type === "rm_reject") renderRmRejectPage(w, cfg, state, formFontSize, settings);
     else if (cfg.type === "fg_reject") renderFgRejectPage(w, cfg, state, formFontSize);
     else if (cfg.type === "overtails") renderOvertailsPage(w, cfg, state, formFontSize);
 
+    if (onProgress) onProgress(1, 1, "Finalizing PDF…");
+    await yieldUi();
     return await pdfDoc.save();
   }
 
   function renderPfoPcoPage(w, cfg, state, fs, helpers) {
     const col = cfg.colX;
-    const up = (v) => String(v || "").trim().toUpperCase();
-
     state.rows.forEach((row, idx) => {
       if (!row.active || idx >= cfg.rowBounds.length) return;
       const rb = cfg.rowBounds[idx];
@@ -353,11 +374,12 @@ const PdfEngine = (() => {
     });
   }
 
-  function renderRmBalancePage(w, cfg, state, fs) {
+  // PRODUCTION BALANCE: SINGLE FreeText box per multi-line field spanning required rows!
+  function renderRmBalancePage(w, cfg, state, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
     w.addText(...mb.recordDate, m.recordDate, { align: "left", fontSize: fs });
-    w.addText(...mb.workOrder,  m.workOrder,  { align: "left", fontSize: fs });
-    w.addText(...mb.product,    m.product,    { align: "left", fontSize: fs });
+    w.addText(...mb.workOrder,  up(m.workOrder), { align: "left", fontSize: fs });
+    w.addText(...mb.product,    up(m.product),   { align: "left", fontSize: fs });
     w.addText(...mb.leader,     m.leader,     { align: "left", fontSize: Math.min(fs, 9.5), padX: 1 });
     w.addText(...mb.supervisor, m.supervisor, { align: "left", fontSize: Math.min(fs, 9.5), padX: 1 });
     w.addText(...mb.qc,         m.qc,         { align: "left", fontSize: Math.min(fs, 9.5), padX: 1 });
@@ -366,61 +388,87 @@ const PdfEngine = (() => {
     const matW = (col.material[1] - col.material[0]) - 5;
     const lotW = (col.lotNo[1] - col.lotNo[0]) - 4;
     const remW = (col.remarks[1] - col.remarks[0]) - 5;
-    // Cap spillover font size safely to row height (~24.4pt)
     const rowFs = Math.min(fs, 11.5);
     const linesPerRow = rowFs <= 9.5 ? 2 : 1;
+    const defaultLoc = (settings.prefixes?.rmBal_location || "5P").trim() || "5P";
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.material, r.lotNo, r.good, r.damage, r.unitWt, r.totalWt, r.location, r.remarks].some(v => String(v || "").trim());
+      const hasData = [r.material, r.lotNo, r.good, r.damage, r.unitWt, r.totalWt, r.remarks].some(v => String(v || "").trim());
       if (!hasData) return;
       snCount++;
 
-      const matChunks = chunkLines(wrapTextToLines(r.material, w.font, rowFs, matW), linesPerRow);
-      const lotChunks = chunkLines(wrapTextToLines(r.lotNo, w.font, rowFs, lotW), linesPerRow);
-      const remChunks = chunkLines(wrapTextToLines(r.remarks, w.font, rowFs, remW), linesPerRow);
-      const rowsNeeded = Math.max(1, matChunks.length, lotChunks.length, remChunks.length);
+      const matLines = wrapTextToLines(r.material, w.font, rowFs, matW);
+      const lotLines = wrapTextToLines(r.lotNo, w.font, rowFs, lotW);
+      const remLines = wrapTextToLines(r.remarks, w.font, rowFs, remW);
+
+      const matRows = Math.max(1, Math.ceil(matLines.length / linesPerRow));
+      const lotRows = Math.max(1, Math.ceil(lotLines.length / linesPerRow));
+      const remRows = Math.max(1, Math.ceil(remLines.length / linesPerRow));
+      const rowsNeeded = Math.max(1, matRows, lotRows, remRows);
+      const endRow = Math.min(cfg.rowYs.length - 1, pdfRow + rowsNeeded - 1);
 
       const [y0, y1] = cfg.rowYs[pdfRow];
+      const yEnd = cfg.rowYs[endRow][1];
+      const singleRowH = y1 - y0; // ~24.4pt
+
+      // First-row single fields
       w.addText(col.sn[0], y0, col.sn[1], y1, pad2Num(r.sn) || String(snCount).padStart(2, "0"), { fontSize: rowFs });
       w.addText(col.good[0], y0, col.good[1], y1, pad2Num(r.good), { fontSize: rowFs });
       w.addText(col.damage[0], y0, col.damage[1], y1, pad2Num(r.damage), { fontSize: rowFs });
       w.addText(col.unitWt[0], y0, col.unitWt[1], y1, pad2Num(r.unitWt), { fontSize: rowFs });
       w.addText(col.totalWt[0], y0, col.totalWt[1], y1, pad2Num(r.totalWt), { fontSize: rowFs });
-      w.addText(col.location[0], y0, col.location[1], y1, r.location, { fontSize: rowFs });
+      w.addText(col.location[0], y0, col.location[1], y1, (r.location || "").trim() || defaultLoc, { fontSize: rowFs });
 
-      for (let k = 0; k < rowsNeeded && (pdfRow + k) < cfg.rowYs.length; k++) {
-        const [ry0, ry1] = cfg.rowYs[pdfRow + k];
-        if (matChunks[k]) w.addText(col.material[0], ry0, col.material[1], ry1, matChunks[k], { fontSize: rowFs, align: "left", noShrink: true });
-        if (lotChunks[k]) w.addText(col.lotNo[0], ry0, col.lotNo[1], ry1, lotChunks[k], { fontSize: rowFs, align: "center", noShrink: true });
-        if (remChunks[k]) w.addText(col.remarks[0], ry0, col.remarks[1], ry1, remChunks[k], { fontSize: rowFs, align: "left", noShrink: true });
+      // Single text box for Material, Lot No, Remarks (no split boxes!)
+      const exactLead = singleRowH / linesPerRow;
+      const firstOff = linesPerRow === 1 ? (singleRowH / 2 + rowFs * 0.36) : (rowFs * 0.95);
+
+      if (matLines.length === 1) {
+        w.addText(col.material[0], y0, col.material[1], y1, matLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      } else if (matLines.length > 1) {
+        w.addText(col.material[0], y0, col.material[1], yEnd, matLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: exactLead, firstLineOffset: firstOff });
       }
+
+      if (lotLines.length === 1) {
+        w.addText(col.lotNo[0], y0, col.lotNo[1], y1, lotLines[0], { fontSize: rowFs, align: "center", noShrink: true });
+      } else if (lotLines.length > 1) {
+        w.addText(col.lotNo[0], y0, col.lotNo[1], yEnd, lotLines.join("\n"), { fontSize: rowFs, align: "center", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: exactLead, firstLineOffset: firstOff });
+      }
+
+      if (remLines.length === 1) {
+        w.addText(col.remarks[0], y0, col.remarks[1], y1, remLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      } else if (remLines.length > 1) {
+        w.addText(col.remarks[0], y0, col.remarks[1], yEnd, remLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: exactLead, firstLineOffset: firstOff });
+      }
+
       pdfRow += rowsNeeded;
     });
   }
 
-  function renderRmRejectPage(w, cfg, state, fs) {
+  // REJECTED RM: SINGLE FreeText box per multi-line field spanning required rows!
+  function renderRmRejectPage(w, cfg, state, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
-    w.addText(...mb.date,      m.date,      { align: "left", fontSize: fs });
-    w.addText(...mb.workOrder, m.workOrder, { align: "left", fontSize: fs });
-    w.addText(...mb.poNo,      m.poNo,      { align: "left", fontSize: fs });
-    w.addText(...mb.product,   m.product,   { align: "left", fontSize: fs });
-    w.addText(...mb.regNo,     m.regNo,     { align: "left", fontSize: fs });
-    w.addText(...mb.handedBy,  m.handedBy,  { align: "left", fontSize: fs });
-    w.addText(...mb.checkedQc, m.checkedQc, { align: "left", fontSize: fs });
+    w.addText(...mb.date,      m.date,         { align: "left", fontSize: fs });
+    w.addText(...mb.workOrder, up(m.workOrder),{ align: "left", fontSize: fs });
+    w.addText(...mb.poNo,      up(m.poNo),     { align: "left", fontSize: fs });
+    w.addText(...mb.product,   up(m.product),  { align: "left", fontSize: fs });
+    w.addText(...mb.regNo,     up(m.regNo),    { align: "left", fontSize: fs });
+    w.addText(...mb.handedBy,  m.handedBy,     { align: "left", fontSize: fs });
+    w.addText(...mb.checkedQc, m.checkedQc,    { align: "left", fontSize: fs });
 
     const col = cfg.colX;
     const descW = (col.desc[1] - col.desc[0]) - 5;
     const defW  = (col.defect[1] - col.defect[0]) - 5;
     const actW  = (col.action[1] - col.action[0]) - 5;
-    // Row height is 15pt -> cap single-line spillover size to 10.5pt so it never clips
     const rowFs = Math.min(fs, 10.5);
+    const defaultLoc = (settings.prefixes?.rmRej_location || "5P").trim() || "5P";
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.desc, r.groupNo, r.lotNo, r.qty, r.unitWt, r.location, r.defect, r.action].some(v => String(v || "").trim());
+      const hasData = [r.desc, r.groupNo, r.lotNo, r.qty, r.unitWt, r.defect, r.action].some(v => String(v || "").trim());
       if (!hasData) return;
       snCount++;
 
@@ -428,39 +476,46 @@ const PdfEngine = (() => {
       const defLines  = wrapTextToLines(r.defect, w.font, rowFs, defW);
       const actLines  = wrapTextToLines(r.action, w.font, rowFs, actW);
       const rowsNeeded = Math.max(1, descLines.length, defLines.length, actLines.length);
+      const endRow = Math.min(cfg.rowYs.length - 1, pdfRow + rowsNeeded - 1);
 
       const [y0, y1] = cfg.rowYs[pdfRow];
+      const yEnd = cfg.rowYs[endRow][1];
+      const singleRowH = y1 - y0; // 15pt
+      const firstOff = singleRowH / 2 + rowFs * 0.34;
+
       w.addText(col.sn[0], y0, col.sn[1], y1, pad2Num(r.sn) || String(snCount).padStart(2, "0"), { fontSize: rowFs });
       w.addText(col.groupNo[0], y0, col.groupNo[1], y1, pad2Num(r.groupNo), { fontSize: rowFs });
       w.addText(col.lotNo[0], y0, col.lotNo[1], y1, r.lotNo, { fontSize: rowFs });
       w.addText(col.qty[0], y0, col.qty[1], y1, pad2Num(r.qty), { fontSize: rowFs });
       w.addText(col.unitWt[0], y0, col.unitWt[1], y1, pad2Num(r.unitWt), { fontSize: rowFs });
-      w.addText(col.location[0], y0, col.location[1], y1, r.location, { fontSize: rowFs });
+      w.addText(col.location[0], y0, col.location[1], y1, (r.location || "").trim() || defaultLoc, { fontSize: rowFs });
 
-      for (let k = 0; k < rowsNeeded && (pdfRow + k) < cfg.rowYs.length; k++) {
-        const [ry0, ry1] = cfg.rowYs[pdfRow + k];
-        if (descLines[k]) w.addText(col.desc[0], ry0, col.desc[1], ry1, descLines[k], { fontSize: rowFs, align: "left", noShrink: true });
-        if (defLines[k])  w.addText(col.defect[0], ry0, col.defect[1], ry1, defLines[k], { fontSize: rowFs, align: "left", noShrink: true });
-        if (actLines[k])  w.addText(col.action[0], ry0, col.action[1], ry1, actLines[k], { fontSize: rowFs, align: "left", noShrink: true });
-      }
+      if (descLines.length === 1) w.addText(col.desc[0], y0, col.desc[1], y1, descLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (descLines.length > 1) w.addText(col.desc[0], y0, col.desc[1], yEnd, descLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
+      if (defLines.length === 1) w.addText(col.defect[0], y0, col.defect[1], y1, defLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (defLines.length > 1) w.addText(col.defect[0], y0, col.defect[1], yEnd, defLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
+      if (actLines.length === 1) w.addText(col.action[0], y0, col.action[1], y1, actLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (actLines.length > 1) w.addText(col.action[0], y0, col.action[1], yEnd, actLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
       pdfRow += rowsNeeded;
     });
   }
 
-  // BATCH RECORD LINE 1: Top sub-row placement (NOT centered across dashed line!), left-aligned Lot No.
+  // BATCH RECORD LINE 1
   function renderBatchL1Page(w, cfg, state, batchNumber, fs) {
     const m = state.meta, mb = cfg.metaBoxes;
-    w.addText(...mb.batchNo,   batchNumber, { align: "left", fontSize: fs });
-    w.addText(...mb.shiftNo,   m.shiftNo,   { align: "left", fontSize: fs });
-    w.addText(...mb.batchDate, m.batchDate, { align: "left", fontSize: fs });
-    w.addText(...mb.product,   m.product,   { align: "left", fontSize: fs });
-    w.addText(...mb.workOrder, m.workOrder, { align: "left", fontSize: fs });
-    w.addText(...mb.prodCode,  m.prodCode,  { align: "left", fontSize: fs });
+    w.addText(...mb.batchNo,   batchNumber,    { align: "left", fontSize: fs });
+    w.addText(...mb.shiftNo,   m.shiftNo,      { align: "left", fontSize: fs });
+    w.addText(...mb.batchDate, m.batchDate,    { align: "left", fontSize: fs });
+    w.addText(...mb.product,   up(m.product),  { align: "left", fontSize: fs });
+    w.addText(...mb.workOrder, up(m.workOrder),{ align: "left", fontSize: fs });
+    w.addText(...mb.prodCode,  up(m.prodCode), { align: "left", fontSize: fs });
 
     const col = cfg.colX;
     const lotW  = (col.lotNo[1] - col.lotNo[0]) - 6;
     const descW = (col.desc[1] - col.desc[0]) - 6;
-    // Cap to ~11pt so single lines fit crisply inside the 15.5pt top sub-row
     const rowFs = Math.min(fs, 11.0);
 
     let totalBags = 0, totalKg = 0, anyTotals = false;
@@ -471,30 +526,21 @@ const PdfEngine = (() => {
       if (!hasData) return;
 
       const [y0, y1] = cfg.boxYs[idx];
-      const yMid = (y0 + y1) / 2; // Dashed divider inside the dark box
+      const yMid = (y0 + y1) / 2;
 
-      // Single-line columns sit cleanly in the TOP sub-row [y0, yMid]
       w.addText(col.groupNo[0], y0, col.groupNo[1], yMid, pad2Num(r.groupNo), { fontSize: rowFs, align: "center" });
       if (r.preWeigh) w.addCheckmark(col.preWeigh[0], y0, col.preWeigh[1], yMid);
       w.addText(col.unitWt[0], y0, col.unitWt[1], yMid, pad2Num(r.unitWt), { fontSize: rowFs, align: "center" });
       w.addText(col.qtyBag[0], y0, col.qtyBag[1], yMid, pad2Num(r.qtyBag), { fontSize: rowFs, align: "center" });
       w.addText(col.totalAmt[0], y0, col.totalAmt[1], yMid, pad2Num(r.totalAmt), { fontSize: rowFs, align: "center" });
 
-      // Lot No. — left-aligned; top sub-row if 1 line, top-aligned spanning dark box if 2+ lines
       const lotLines = wrapTextToLines(r.lotNo, w.font, rowFs, lotW);
-      if (lotLines.length <= 1) {
-        w.addText(col.lotNo[0], y0, col.lotNo[1], yMid, r.lotNo, { fontSize: rowFs, align: "left", padX: 3.5 });
-      } else {
-        w.addText(col.lotNo[0], y0, col.lotNo[1], y1, r.lotNo, { fontSize: Math.min(rowFs, 10.5), align: "left", vAlign: "top", padX: 3.5, padTop: 2.2, wrap: true, leadingFactor: 1.32 });
-      }
+      if (lotLines.length <= 1) w.addText(col.lotNo[0], y0, col.lotNo[1], yMid, r.lotNo, { fontSize: rowFs, align: "left", padX: 3.5 });
+      else w.addText(col.lotNo[0], y0, col.lotNo[1], y1, r.lotNo, { fontSize: Math.min(rowFs, 10.5), align: "left", vAlign: "top", padX: 3.5, padTop: 2.2, wrap: true, leadingFactor: 1.32 });
 
-      // Description — left-aligned; top sub-row if 1 line, top-aligned spanning dark box if 2+ lines
       const descLines = wrapTextToLines(r.desc, w.font, rowFs, descW);
-      if (descLines.length <= 1) {
-        w.addText(col.desc[0], y0, col.desc[1], yMid, r.desc, { fontSize: rowFs, align: "left", padX: 3.5 });
-      } else {
-        w.addText(col.desc[0], y0, col.desc[1], y1, r.desc, { fontSize: Math.min(rowFs, 10.5), align: "left", vAlign: "top", padX: 3.5, padTop: 2.2, wrap: true, leadingFactor: 1.32 });
-      }
+      if (descLines.length <= 1) w.addText(col.desc[0], y0, col.desc[1], yMid, r.desc, { fontSize: rowFs, align: "left", padX: 3.5 });
+      else w.addText(col.desc[0], y0, col.desc[1], y1, r.desc, { fontSize: Math.min(rowFs, 10.5), align: "left", vAlign: "top", padX: 3.5, padTop: 2.2, wrap: true, leadingFactor: 1.32 });
 
       const q = parseFloat(r.qtyBag), t = parseFloat(r.totalAmt);
       if (!isNaN(q)) { totalBags += q; anyTotals = true; }
@@ -509,13 +555,14 @@ const PdfEngine = (() => {
     }
   }
 
+  // REJECTED FG: SINGLE FreeText box per multi-line field spanning required rows!
   function renderFgRejectPage(w, cfg, state, fs) {
     const m = state.meta, mb = cfg.metaBoxes;
-    w.addText(...mb.date,       m.date,       { align: "left", fontSize: fs });
-    w.addText(...mb.workOrder,  m.workOrder,  { align: "left", fontSize: fs });
-    w.addText(...mb.product,    m.product,    { align: "left", fontSize: fs });
-    w.addText(...mb.handedBy,   m.handedBy,   { align: "left", fontSize: Math.min(fs, 11) });
-    w.addText(...mb.verifiedQc, m.verifiedQc, { align: "left", fontSize: Math.min(fs, 11) });
+    w.addText(...mb.date,       m.date,         { align: "left", fontSize: fs });
+    w.addText(...mb.workOrder,  up(m.workOrder),{ align: "left", fontSize: fs });
+    w.addText(...mb.product,    up(m.product),  { align: "left", fontSize: fs });
+    w.addText(...mb.handedBy,   m.handedBy,     { align: "left", fontSize: Math.min(fs, 11) });
+    w.addText(...mb.verifiedQc, m.verifiedQc,   { align: "left", fontSize: Math.min(fs, 11) });
 
     const col = cfg.colX;
     const defW = (col.defect[1] - col.defect[0]) - 5;
@@ -532,48 +579,73 @@ const PdfEngine = (() => {
       const defLines = wrapTextToLines(r.defect, w.font, rowFs, defW);
       const actLines = wrapTextToLines(r.action, w.font, rowFs, actW);
       const rowsNeeded = Math.max(1, defLines.length, actLines.length);
+      const endRow = Math.min(cfg.rowYs.length - 1, pdfRow + rowsNeeded - 1);
 
       const [y0, y1] = cfg.rowYs[pdfRow];
+      const yEnd = cfg.rowYs[endRow][1];
+      const singleRowH = y1 - y0; // ~16.9pt
+      const firstOff = singleRowH / 2 + rowFs * 0.34;
+
       w.addText(col.sn[0], y0, col.sn[1], y1, pad2Num(r.sn) || String(snCount).padStart(2, "0"), { fontSize: rowFs });
       w.addText(col.lotNo[0], y0, col.lotNo[1], y1, r.lotNo, { fontSize: rowFs });
       w.addText(col.qty[0], y0, col.qty[1], y1, pad2Num(r.qty), { fontSize: rowFs });
       w.addText(col.unitWt[0], y0, col.unitWt[1], y1, pad2Num(r.unitWt), { fontSize: rowFs });
 
-      for (let k = 0; k < rowsNeeded && (pdfRow + k) < cfg.rowYs.length; k++) {
-        const [ry0, ry1] = cfg.rowYs[pdfRow + k];
-        if (defLines[k]) w.addText(col.defect[0], ry0, col.defect[1], ry1, defLines[k], { fontSize: rowFs, align: "left", noShrink: true });
-        if (actLines[k]) w.addText(col.action[0], ry0, col.action[1], ry1, actLines[k], { fontSize: rowFs, align: "left", noShrink: true });
-      }
+      if (defLines.length === 1) w.addText(col.defect[0], y0, col.defect[1], y1, defLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (defLines.length > 1) w.addText(col.defect[0], y0, col.defect[1], yEnd, defLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
+      if (actLines.length === 1) w.addText(col.action[0], y0, col.action[1], y1, actLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (actLines.length > 1) w.addText(col.action[0], y0, col.action[1], yEnd, actLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
       pdfRow += rowsNeeded;
     });
   }
 
+  // OVERTAILS: SINGLE FreeText box per multi-line Action or Remarks spanning required rows!
   function renderOvertailsPage(w, cfg, state, fs) {
     const m = state.meta, mb = cfg.metaBoxes;
-    w.addText(...mb.workOrder,   m.workOrder,   { align: "left", fontSize: fs });
-    w.addText(...mb.product,     m.product,     { align: "left", fontSize: fs });
-    w.addText(...mb.verifiedQc,  m.verifiedQc,  { align: "left", fontSize: Math.min(fs, 11) });
-    w.addText(...mb.approvedMgt, m.approvedMgt, { align: "left", fontSize: Math.min(fs, 10), wrap: true });
+    w.addText(...mb.workOrder,   up(m.workOrder), { align: "left", fontSize: fs });
+    w.addText(...mb.product,     up(m.product),   { align: "left", fontSize: fs });
+    w.addText(...mb.verifiedQc,  m.verifiedQc,    { align: "left", fontSize: Math.min(fs, 11) });
+    w.addText(...mb.approvedMgt, m.approvedMgt,   { align: "left", fontSize: Math.min(fs, 10), wrap: true });
 
     const col = cfg.colX;
-    const rowFs = Math.min(fs, 11.5);
-    let snCount = 0;
-    state.rows.forEach((r, idx) => {
-      if (idx >= cfg.rowYs.length) return;
+    const actW = (col.action[1] - col.action[0]) - 5;
+    const remW = (col.remarks[1] - col.remarks[0]) - 5;
+    const rowFs = Math.min(fs, 11.0);
+
+    let pdfRow = 0, snCount = 0;
+    state.rows.forEach((r) => {
+      if (pdfRow >= cfg.rowYs.length) return;
       const hasData = [r.date, r.shift, r.unitWt, r.noBag, r.action, r.checkedSup, r.psoLot, r.remarks].some(v => String(v || "").trim());
       if (!hasData) return;
       snCount++;
-      const [y0, y1] = cfg.rowYs[idx];
+
+      const actLines = wrapTextToLines(r.action, w.font, rowFs, actW);
+      const remLines = wrapTextToLines(r.remarks, w.font, rowFs, remW);
+      const rowsNeeded = Math.max(1, actLines.length, remLines.length);
+      const endRow = Math.min(cfg.rowYs.length - 1, pdfRow + rowsNeeded - 1);
+
+      const [y0, y1] = cfg.rowYs[pdfRow];
+      const yEnd = cfg.rowYs[endRow][1];
+      const singleRowH = y1 - y0; // ~18.2pt
+      const firstOff = singleRowH / 2 + rowFs * 0.34;
 
       w.addText(col.sn[0], y0, col.sn[1], y1, pad2Num(r.sn) || String(snCount).padStart(2, "0"), { fontSize: rowFs });
       w.addText(col.date[0], y0, col.date[1], y1, r.date, { fontSize: rowFs });
       w.addText(col.shift[0], y0, col.shift[1], y1, r.shift, { fontSize: rowFs });
       w.addText(col.unitWt[0], y0, col.unitWt[1], y1, pad2Num(r.unitWt), { fontSize: rowFs });
       w.addText(col.noBag[0], y0, col.noBag[1], y1, pad2Num(r.noBag), { fontSize: rowFs });
-      w.addText(col.action[0], y0, col.action[1], y1, r.action, { fontSize: rowFs, align: "left", wrap: true });
       w.addText(col.checkedSup[0], y0, col.checkedSup[1], y1, r.checkedSup, { fontSize: rowFs });
       w.addText(col.psoLot[0], y0, col.psoLot[1], y1, r.psoLot, { fontSize: rowFs });
-      w.addText(col.remarks[0], y0, col.remarks[1], y1, r.remarks, { fontSize: rowFs, align: "left", wrap: true });
+
+      if (actLines.length === 1) w.addText(col.action[0], y0, col.action[1], y1, actLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (actLines.length > 1) w.addText(col.action[0], y0, col.action[1], yEnd, actLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
+      if (remLines.length === 1) w.addText(col.remarks[0], y0, col.remarks[1], y1, remLines[0], { fontSize: rowFs, align: "left", noShrink: true });
+      else if (remLines.length > 1) w.addText(col.remarks[0], y0, col.remarks[1], yEnd, remLines.join("\n"), { fontSize: rowFs, align: "left", vAlign: "top", padTop: 0.5, noShrink: true, exactLeading: singleRowH, firstLineOffset: firstOff });
+
+      pdfRow += rowsNeeded;
     });
   }
 

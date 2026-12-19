@@ -1,10 +1,10 @@
 // ============================================================
 // ANBROS Production Records Suite (v2) — Main App Controller
 // ============================================================
-const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v4";
+const STORAGE_SETTINGS_KEY = "anbros_suite_settings_v5";
 const STORAGE_THEME_KEY    = "anbros_suite_theme_v2";
 const STORAGE_GH_KEY       = "anbros_suite_gh_admin_v1";
-const STORAGE_STATE_PREFIX = "anbros_suite_state_v4_";
+const STORAGE_STATE_PREFIX = "anbros_suite_state_v5_";
 const ADMIN_PASSWORD       = "Mohan";
 
 const PFO_COL_GROUPS = [
@@ -21,7 +21,10 @@ let currentFormKey = null;
 let pendingFormKey = null;
 let formState = null;
 let templateCache = {};
-let previewBlobUrl = null;
+let previewPdfDoc = null;
+let previewPageNum = 1;
+let previewScale = 1.35;
+let isGeneratingPdf = false;
 let adminUnlocked = false;
 let adminDraftOrder = [];
 
@@ -29,6 +32,7 @@ function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
 function esc(v) { return String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function ph(key) { return esc((settings.placeholders && settings.placeholders[key] !== undefined) ? settings.placeholders[key] : (FALLBACK_SETTINGS.placeholders[key] || "")); }
 function pf(key) { return (settings.prefixes && settings.prefixes[key] !== undefined) ? settings.prefixes[key] : (FALLBACK_SETTINGS.prefixes[key] || ""); }
+function dn(key) { return (settings.docNames && settings.docNames[key]) ? settings.docNames[key] : (FORM_DEFS[key]?.filePrefix || ""); }
 
 function getTodayStr() {
   const d = new Date();
@@ -41,8 +45,9 @@ function mergeSettings(base, incoming) {
   let order = Array.isArray(incoming.formOrder) ? incoming.formOrder.filter(k => FORM_DEFS[k]) : [...base.formOrder];
   allKeys.forEach(k => { if (!order.includes(k)) order.push(k); });
   return {
-    configVersion: incoming.configVersion || base.configVersion || 2,
+    configVersion: incoming.configVersion || base.configVersion || 5,
     formOrder: order,
+    docNames: { ...base.docNames, ...(incoming.docNames || {}) },
     staff: {
       supervisors: incoming.staff?.supervisors || base.staff.supervisors,
       qc: incoming.staff?.qc || base.staff.qc,
@@ -50,6 +55,7 @@ function mergeSettings(base, incoming) {
     },
     chips: {
       rmRejectActions: incoming.chips?.rmRejectActions || base.chips.rmRejectActions,
+      rmBalanceRemarks: incoming.chips?.rmBalanceRemarks || base.chips.rmBalanceRemarks,
       locations: incoming.chips?.locations || base.chips.locations
     },
     pfo: { ...base.pfo, ...(incoming.pfo || {}) },
@@ -213,11 +219,11 @@ function createPfoPcoRow(active, formKey) {
 }
 
 function createBlankRowForType(type) {
-  if (type === "rm_balance") return { sn: "", material: "", lotNo: "", good: "", damage: "", unitWt: "", totalWt: "", location: pf("rmBal_location"), remarks: "" };
-  if (type === "rm_reject")  return { sn: "", desc: "", groupNo: "", lotNo: "", qty: "", unitWt: "", location: pf("rmRej_location"), defect: "", action: "" };
+  if (type === "rm_balance") return { sn: "", material: "", lotNo: "", good: "", damage: "", unitWt: pf("rmBal_unitWt"), totalWt: "", location: pf("rmBal_location") || "5P", remarks: pf("rmBal_remarks") };
+  if (type === "rm_reject")  return { sn: "", desc: "", groupNo: "", lotNo: "", qty: "", unitWt: pf("rmRej_unitWt"), location: pf("rmRej_location") || "5P", defect: "", action: "" };
   if (type === "batch_l1")   return { groupNo: "", lotNo: "", desc: "", preWeigh: false, unitWt: pf("batch_unitWt"), qtyBag: "", totalAmt: "" };
   if (type === "fg_reject")  return { sn: "", lotNo: pf("fgRej_lot"), qty: "", unitWt: pf("fgRej_unitWt"), defect: "", action: "" };
-  if (type === "overtails")  return { sn: "", date: "", shift: "", unitWt: "", noBag: pf("over_noBag"), action: pf("over_action"), checkedSup: "", psoLot: pf("over_lot"), remarks: pf("over_remarks") };
+  if (type === "overtails")  return { sn: "", date: "", shift: "", unitWt: pf("over_unitWt"), noBag: pf("over_noBag"), action: pf("over_action"), checkedSup: "", psoLot: pf("over_lot"), remarks: pf("over_remarks") };
   return {};
 }
 
@@ -247,7 +253,7 @@ function createFreshState(formKey) {
   if (cfg.type === "batch_l1") {
     return {
       filename: "", manualFilename: false,
-      meta: { batchFrom: "", batchTo: "", shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code") },
+      meta: { batchFrom: pf("batch_from"), batchTo: pf("batch_to"), shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code") },
       rows: Array.from({ length: 8 }, () => createBlankRowForType("batch_l1"))
     };
   }
@@ -279,6 +285,22 @@ function loadFormState(formKey) {
 function saveFormState(formKey = currentFormKey) {
   if (!formKey || !formState) return;
   localStorage.setItem(STORAGE_STATE_PREFIX + formKey, JSON.stringify(formState));
+  refreshSidebarDraftBadge(formKey);
+}
+
+function refreshSidebarDraftBadge(formKey) {
+  const btn = document.querySelector(`#sidebarFormsNav [data-nav-key="${formKey}"]`);
+  if (!btn) return;
+  const draft = getSavedDraftInfo(formKey);
+  let pill = btn.querySelector(".nav-draft-pill");
+  if (draft.hasDraft && !pill) {
+    pill = document.createElement("span");
+    pill.className = "nav-draft-pill";
+    pill.textContent = "Draft";
+    btn.appendChild(pill);
+  } else if (!draft.hasDraft && pill) {
+    pill.remove();
+  }
 }
 
 function getSavedDraftInfo(formKey) {
@@ -345,30 +367,31 @@ function extractPfoPcoLots(rows, formKey) {
 function generateAutoFileName(formKey = currentFormKey, state = formState) {
   if (!formKey || !state) return "";
   const cfg = FORM_DEFS[formKey];
+  const docPrefix = dn(formKey);
 
   if (cfg.type === "pfo_pco") {
     const nums = extractPfoPcoLots(state.rows, formKey);
     if (nums.length === 0) return "";
-    if (nums.length === 1) return `${cfg.filePrefix} - ${cfg.lotCode}-${nums[0]}`;
-    if (nums.length === 2) return `${cfg.filePrefix} - ${cfg.lotCode}-${nums[0]} & ${nums[1]}`;
-    return `${cfg.filePrefix} - ${cfg.lotCode}-${nums[0]} , ${nums.slice(1, -1).join(" , ")} & ${nums[nums.length - 1]}`;
+    if (nums.length === 1) return `${docPrefix} - ${cfg.lotCode}-${nums[0]}`;
+    if (nums.length === 2) return `${docPrefix} - ${cfg.lotCode}-${nums[0]} & ${nums[1]}`;
+    return `${docPrefix} - ${cfg.lotCode}-${nums[0]} , ${nums.slice(1, -1).join(" , ")} & ${nums[nums.length - 1]}`;
   }
   if (cfg.type === "rm_balance") {
-    const wo = (state.meta.workOrder || "").trim();
-    return wo ? `${cfg.filePrefix} ${wo}` : cfg.filePrefix;
+    const wo = (state.meta.workOrder || "").trim().toUpperCase();
+    return wo ? `${docPrefix} ${wo}` : docPrefix;
   }
   if (cfg.type === "rm_reject") {
-    const tag = (state.meta.workOrder || "").trim() || (state.meta.poNo || "").trim();
-    return tag ? `${cfg.filePrefix} - ${tag}` : cfg.filePrefix;
+    const tag = (state.meta.workOrder || "").trim().toUpperCase() || (state.meta.poNo || "").trim().toUpperCase();
+    return tag ? `${docPrefix} - ${tag}` : docPrefix;
   }
   if (cfg.type === "batch_l1") {
-    const wo = (state.meta.workOrder || "").trim();
+    const wo = (state.meta.workOrder || "").trim().toUpperCase();
     const m = wo.match(/(\d{4})$/);
-    return m ? m[1] : (wo || "Batch Record Line 1");
+    return m ? m[1] : (wo || docPrefix);
   }
   if (cfg.type === "fg_reject") {
-    const wo = (state.meta.workOrder || "").trim();
-    return wo ? `${cfg.filePrefix} ${wo}` : cfg.filePrefix;
+    const wo = (state.meta.workOrder || "").trim().toUpperCase();
+    return wo ? `${docPrefix} ${wo}` : docPrefix;
   }
   if (cfg.type === "overtails") {
     const nums = [];
@@ -376,12 +399,12 @@ function generateAutoFileName(formKey = currentFormKey, state = formState) {
       const stripped = (r.psoLot || "").trim().replace(/^PSO[-\s]*/i, "").trim();
       if (stripped) nums.push(stripped);
     });
-    if (nums.length === 1) return `${cfg.filePrefix} - ${nums[0]}`;
-    if (nums.length > 1) return `${cfg.filePrefix} - ${nums.join(" & ")}`;
-    const wo = (state.meta.workOrder || "").trim();
-    return wo ? `${cfg.filePrefix} - ${wo}` : cfg.filePrefix;
+    if (nums.length === 1) return `${docPrefix} - ${nums[0]}`;
+    if (nums.length > 1) return `${docPrefix} - ${nums.join(" & ")}`;
+    const wo = (state.meta.workOrder || "").trim().toUpperCase();
+    return wo ? `${docPrefix} - ${wo}` : docPrefix;
   }
-  return cfg.filePrefix;
+  return docPrefix;
 }
 
 function updateAutoFileName(force = false) {
@@ -410,6 +433,7 @@ function renderSidebar() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "nav-item" + (currentFormKey === key ? " active" : "");
+    btn.dataset.navKey = key;
     btn.innerHTML = `
       <span class="nav-dot" style="background:${cfg.dotColor}"></span>
       <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(cfg.shortCode)}</span>
@@ -598,7 +622,7 @@ function renderPfoPcoEditor(host, cfg) {
       <td>
         <div class="dtl-stack">
           <div class="dtl-item"><span class="dtl-lbl">Date:</span>
-            <input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="DD/MM/YYYY" />
+            <input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="${ph('pfo_date')}" />
           </div>
           <div class="dtl-item"><span class="dtl-lbl">Time:</span>
             <div class="time-row">
@@ -862,16 +886,66 @@ function staffFieldHtml(metaKey, label, list, currentVal) {
   `;
 }
 
+const META_UPPER_KEYS = new Set(["workOrder", "product", "regNo", "poNo", "prodCode"]);
+
 function bindMetaInputs(onMetaChange) {
-  document.querySelectorAll("[data-meta]").forEach(inp => {
+  const topInputs = Array.from(document.querySelectorAll(".meta-card [data-meta]"));
+  const allMetaInputs = Array.from(document.querySelectorAll("[data-meta]"));
+
+  allMetaInputs.forEach(inp => {
     inp.addEventListener("input", () => {
       const key = inp.dataset.meta;
-      formState.meta[key] = inp.value;
+      let val = inp.value;
+      if (META_UPPER_KEYS.has(key)) {
+        const upVal = val.toUpperCase();
+        if (upVal !== val) {
+          const s0 = inp.selectionStart, s1 = inp.selectionEnd;
+          inp.value = upVal;
+          inp.setSelectionRange(s0, s1);
+          val = upVal;
+        }
+      }
+      formState.meta[key] = val;
       saveFormState();
       updateAutoFileName();
-      if (onMetaChange) onMetaChange(key, inp.value);
+      if (onMetaChange) onMetaChange(key, val);
+    });
+
+    inp.addEventListener("keydown", (e) => {
+      const idx = topInputs.indexOf(inp);
+      if (idx < 0) return;
+      const val = inp.value || "", s0 = inp.selectionStart, s1 = inp.selectionEnd;
+
+      const focusMeta = (targetIdx, mode = "end") => {
+        const el = topInputs[targetIdx];
+        if (!el) return;
+        el.focus();
+        if (mode === "start") el.setSelectionRange(0, 0);
+        else el.setSelectionRange(el.value.length, el.value.length);
+      };
+
+      if (e.key === "ArrowLeft" && s0 === 0 && s1 === 0 && idx > 0) {
+        e.preventDefault(); focusMeta(idx - 1, "end"); return;
+      }
+      if (e.key === "ArrowRight" && s0 === val.length && s1 === val.length && idx < topInputs.length - 1) {
+        e.preventDefault(); focusMeta(idx + 1, "start"); return;
+      }
+      if (e.key === "ArrowUp" && idx > 0) {
+        e.preventDefault(); focusMeta(idx - 1, "end"); return;
+      }
+      if (e.key === "ArrowDown" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        if (idx < topInputs.length - 1) {
+          focusMeta(idx + 1, "end");
+        } else {
+          // Jump straight into first input of the table!
+          const firstCell = document.querySelector(".record-table tbody .cell-input, .record-table tbody .cell-textarea");
+          if (firstCell) firstCell.focus();
+        }
+      }
     });
   });
+
   document.querySelectorAll("[data-meta-pick]").forEach(btn => {
     btn.onclick = () => {
       const key = btn.dataset.metaPick;
@@ -972,7 +1046,8 @@ function bindRowChips() {
   document.querySelectorAll("[data-row-chip]").forEach(btn => {
     btn.onclick = () => {
       const rIdx = parseInt(btn.dataset.rowChip, 10);
-      formState.rows[rIdx][btn.dataset.field] = btn.dataset.val;
+      const f = btn.dataset.field, v = btn.dataset.val;
+      formState.rows[rIdx][f] = (formState.rows[rIdx][f] === v) ? "" : v;
       saveFormState(); renderCurrentFormBody();
     };
   });
@@ -982,6 +1057,7 @@ function bindRowChips() {
 function renderRmBalanceEditor(host, cfg) {
   const m = formState.meta;
   const locs = settings.chips.locations || ["5P", "5PW"];
+  const remBubbles = settings.chips.rmBalanceRemarks || ["BBAG-25Kgs", "BBAG", "25Kgs"];
 
   host.innerHTML = `
     <section class="meta-card">
@@ -1028,20 +1104,24 @@ function renderRmBalanceEditor(host, cfg) {
   const tbody = document.getElementById("rmBalTbody");
   formState.rows.forEach((r, idx) => {
     const tr = document.createElement("tr");
-    const locChips = locs.map(l => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="location" data-val="${esc(l)}">${esc(l)}</button>`).join("");
+    const locChips = locs.map(l => `<button type="button" class="quick-chip ${r.location === l ? 'active' : ''}" data-row-chip="${idx}" data-field="location" data-val="${esc(l)}">${esc(l)}</button>`).join("");
+    const remChips = remBubbles.map(b => `<button type="button" class="quick-chip ${r.remarks === b ? 'active' : ''}" data-row-chip="${idx}" data-field="remarks" data-val="${esc(b)}">${esc(b)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="material" placeholder="${ph('rmBal_material')}">${esc(r.material)}</textarea></td>
-      <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="Lot No(s)">${esc(r.lotNo)}</textarea></td>
+      <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="${ph('rmBal_lot')}">${esc(r.lotNo)}</textarea></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="good" value="${esc(r.good)}" placeholder="${ph('rmBal_good')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="damage" value="${esc(r.damage)}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('rmBal_unitWt')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="totalWt" value="${esc(r.totalWt)}" placeholder="Auto" /></td>
       <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="location" value="${esc(r.location)}" placeholder="5P" />
+        <input type="text" class="cell-input" data-row="${idx}" data-field="location" value="${esc(r.location)}" placeholder="${ph('rmBal_location')}" />
         <div class="chip-bar">${locChips}</div>
       </td>
-      <td><input type="text" class="cell-input align-left" data-row="${idx}" data-field="remarks" value="${esc(r.remarks)}" placeholder="Remarks" /></td>
+      <td>
+        <input type="text" class="cell-input align-left" data-row="${idx}" data-field="remarks" value="${esc(r.remarks)}" placeholder="${ph('rmBal_remarks')}" />
+        <div class="chip-bar left">${remChips}</div>
+      </td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
     `;
     tbody.appendChild(tr);
@@ -1136,18 +1216,18 @@ function renderRmRejectEditor(host, cfg) {
     const actChips = actions.map(a => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="action" data-val="${esc(a)}" title="${esc(a)}">${esc(a.length > 22 ? a.slice(0,21)+"…" : a)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="Material description">${esc(r.desc)}</textarea></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="${ph('rmRej_desc')}">${esc(r.desc)}</textarea></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="groupNo" value="${esc(r.groupNo)}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${ph('rmRej_lot')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="qty" value="${esc(r.qty)}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('rmRej_unitWt')}" /></td>
       <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="location" value="${esc(r.location)}" placeholder="5P" />
+        <input type="text" class="cell-input" data-row="${idx}" data-field="location" value="${esc(r.location)}" placeholder="${ph('rmRej_location')}" />
         <div class="chip-bar">${locChips}</div>
       </td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="defect" placeholder="Defect description">${esc(r.defect)}</textarea></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="defect" placeholder="${ph('rmRej_defect')}">${esc(r.defect)}</textarea></td>
       <td>
-        <textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="Recommended action">${esc(r.action)}</textarea>
+        <textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="${ph('rmRej_action')}">${esc(r.action)}</textarea>
         <div class="chip-bar left">${actChips}</div>
       </td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
@@ -1186,9 +1266,9 @@ function renderBatchL1Editor(host, cfg) {
       <div class="meta-field">
         <label>Batch Record No. (Up to 300 Pages, Min ${minDig}-Digit)</label>
         <div class="range-row">
-          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="01" />
+          <input type="text" data-meta="batchFrom" value="${esc(m.batchFrom)}" placeholder="${ph('batch_from')}" />
           <span>to</span>
-          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="250" />
+          <input type="text" data-meta="batchTo" value="${esc(m.batchTo)}" placeholder="${ph('batch_to')}" />
           <span id="batchPageCount" style="color:var(--accent);font-weight:800;">(${pageCount} pg${pageCount > 1 ? 's' : ''})</span>
         </div>
       </div>
@@ -1248,8 +1328,8 @@ function renderBatchL1Editor(host, cfg) {
       <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="${ph('batch_lot')}">${esc(r.lotNo)}</textarea></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="${ph('batch_desc')}">${esc(r.desc)}</textarea></td>
       <td><button type="button" class="tick-btn ${r.preWeigh ? 'checked' : ''}" data-tick-row="${idx}" title="Toggle Pre-weighing tick">${r.preWeigh ? '✓' : ''}</button></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="04" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('batch_unitWt')}" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="${ph('batch_qty')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="totalAmt" value="${esc(r.totalAmt)}" placeholder="Auto" /></td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
     `;
@@ -1343,10 +1423,10 @@ function renderFgRejectEditor(host, cfg) {
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="lotNo" value="${esc(r.lotNo)}" placeholder="${ph('fgRej_lot')}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="qty" value="${esc(r.qty)}" placeholder="48" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="25" /></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="defect" placeholder="Description of defect">${esc(r.defect)}</textarea></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="Recommended action">${esc(r.action)}</textarea></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="qty" value="${esc(r.qty)}" placeholder="${ph('fgRej_qty')}" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('fgRej_unitWt')}" /></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="defect" placeholder="${ph('fgRej_defect')}">${esc(r.defect)}</textarea></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="${ph('fgRej_action')}">${esc(r.action)}</textarea></td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
     `;
     tbody.appendChild(tr);
@@ -1398,7 +1478,7 @@ function renderOvertailsEditor(host, cfg) {
       ${staffFieldHtml("verifiedQc", "Verified By QC (Name & Date)", settings.staff.qc, m.verifiedQc)}
       <div class="meta-field">
         <label>Approved by Management (Optional Note)</label>
-        <input type="text" data-meta="approvedMgt" value="${esc(m.approvedMgt)}" placeholder="Leave blank or enter note" />
+        <input type="text" data-meta="approvedMgt" value="${esc(m.approvedMgt)}" placeholder="${ph('over_approvedMgt')}" />
       </div>
     </section>
   `;
@@ -1409,23 +1489,23 @@ function renderOvertailsEditor(host, cfg) {
     const supChips = sups.map(s => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="checkedSup" data-val="${esc(s)}">${esc(s)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="DD/MM/YYYY" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="${ph('pfo_date')}" /></td>
       <td>
-        <input type="text" class="cell-input" data-row="${idx}" data-field="shift" value="${esc(r.shift)}" placeholder="1st / 2nd" />
+        <input type="text" class="cell-input" data-row="${idx}" data-field="shift" value="${esc(r.shift)}" placeholder="${ph('over_shift')}" />
         <div class="chip-bar">
           <button type="button" class="quick-chip" data-row-chip="${idx}" data-field="shift" data-val="1st">1st</button>
           <button type="button" class="quick-chip" data-row-chip="${idx}" data-field="shift" data-val="2nd">2nd</button>
         </div>
       </td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="300" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="noBag" value="${esc(r.noBag)}" placeholder="01 BBAG" /></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="Recommended action">${esc(r.action)}</textarea></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('over_unitWt')}" /></td>
+      <td><input type="text" class="cell-input" data-row="${idx}" data-field="noBag" value="${esc(r.noBag)}" placeholder="${ph('over_noBag')}" /></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="action" placeholder="${ph('over_action')}">${esc(r.action)}</textarea></td>
       <td>
         <input type="text" class="cell-input" data-row="${idx}" data-field="checkedSup" value="${esc(r.checkedSup)}" placeholder="Supervisor" />
         <div class="chip-bar">${supChips}</div>
       </td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="psoLot" value="${esc(r.psoLot)}" placeholder="${ph('over_lot')}" /></td>
-      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="remarks" placeholder="Remarks">${esc(r.remarks)}</textarea></td>
+      <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="remarks" placeholder="${ph('over_remarks')}">${esc(r.remarks)}</textarea></td>
       <td><button type="button" class="mini-btn clr" data-del-row="${idx}">✕</button></td>
     `;
     tbody.appendChild(tr);
@@ -1465,8 +1545,27 @@ document.getElementById("tplFileInput").onchange = async (e) => {
   e.target.value = "";
 };
 
+function setProgressUI(open, pct = 0, title = "Generating PDF…", text = "Please wait…") {
+  const ov = document.getElementById("progressOverlay");
+  const btnPrev = document.getElementById("btnPreview");
+  const btnDown = document.getElementById("btnDownload");
+  const btnPrevDown = document.getElementById("btnPreviewDownload");
+  if (open) {
+    ov.classList.add("open");
+    document.getElementById("progressTitle").textContent = title;
+    document.getElementById("progressText").textContent = text;
+    document.getElementById("progressFill").style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    document.getElementById("progressPct").textContent = `${Math.round(pct)}%`;
+  } else {
+    ov.classList.remove("open");
+  }
+  if (btnPrev) btnPrev.disabled = open;
+  if (btnDown) btnDown.disabled = open;
+  if (btnPrevDown) btnPrevDown.disabled = open;
+}
+
 async function buildCurrentPdf(forPreview = false) {
-  if (!currentFormKey) return null;
+  if (!currentFormKey || isGeneratingPdf) return null;
   const cfg = FORM_DEFS[currentFormKey];
   if (!forPreview && cfg.type === "pfo_pco" && extractPfoPcoLots(formState.rows, currentFormKey).length === 0) {
     showToast(`Cannot download: Please enter at least one ${cfg.lotCode} number first.`, "error");
@@ -1478,23 +1577,74 @@ async function buildCurrentPdf(forPreview = false) {
     document.getElementById("tplFileInput").click();
     return null;
   }
+
+  isGeneratingPdf = true;
+  const actionTitle = forPreview ? "Building PDF Preview…" : "Generating PDF File…";
+  setProgressUI(true, 4, actionTitle, "Starting…");
+
   try {
-    return await PdfEngine.buildPdfBytes(currentFormKey, formState, tplBytes, settings, { normalizeTime24To12, computeComposition });
+    return await PdfEngine.buildPdfBytes(
+      currentFormKey, formState, tplBytes, settings,
+      { normalizeTime24To12, computeComposition },
+      (cur, tot, msg) => {
+        const pct = tot > 0 ? Math.max(5, (cur / tot) * 96) : 50;
+        setProgressUI(true, pct, actionTitle, msg);
+      }
+    );
   } catch (err) {
     console.error(err);
     showToast("PDF generation failed: " + err.message, "error");
     return null;
+  } finally {
+    isGeneratingPdf = false;
+    setProgressUI(false);
   }
+}
+
+async function renderPreviewPage(pageNum) {
+  if (!previewPdfDoc) return;
+  const total = previewPdfDoc.numPages;
+  previewPageNum = Math.min(total, Math.max(1, pageNum));
+
+  document.getElementById("previewPageInput").value = previewPageNum;
+  document.getElementById("previewPageInput").max = total;
+  document.getElementById("previewPageTotal").textContent = `of ${total}`;
+  document.getElementById("btnPrevPage").disabled = previewPageNum <= 1;
+  document.getElementById("btnNextPage").disabled = previewPageNum >= total;
+  document.getElementById("previewZoomPct").textContent = `${Math.round(previewScale * 100)}%`;
+
+  const page = await previewPdfDoc.getPage(previewPageNum);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const viewport = page.getViewport({ scale: previewScale * dpr });
+  const canvas = document.getElementById("previewCanvas");
+  const ctx = canvas.getContext("2d");
+
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  canvas.style.width = `${viewport.width / dpr}px`;
+  canvas.style.height = `${viewport.height / dpr}px`;
+
+  await page.render({ canvasContext: ctx, viewport }).promise;
 }
 
 async function handlePreviewPdf() {
   const bytes = await buildCurrentPdf(true);
   if (!bytes) return;
-  if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
-  previewBlobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-  document.getElementById("previewFrame").src = previewBlobUrl;
-  document.getElementById("previewTitle").textContent = `👁️ PDF Preview — ${FORM_DEFS[currentFormKey].title}`;
-  document.getElementById("previewModal").classList.add("open");
+  try {
+    if (typeof pdfjsLib === "undefined") {
+      throw new Error("PDF.js viewer library failed to load.");
+    }
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    previewPdfDoc = await pdfjsLib.getDocument({ data: bytes }).promise;
+    previewPageNum = 1;
+    previewScale = window.innerWidth < 900 ? 0.95 : 1.25;
+    document.getElementById("previewTitle").textContent = `👁️ PDF Preview — ${FORM_DEFS[currentFormKey].title}`;
+    document.getElementById("previewModal").classList.add("open");
+    await renderPreviewPage(1);
+  } catch (err) {
+    console.error(err);
+    showToast("Preview error: " + err.message, "error");
+  }
 }
 
 async function handleDownloadPdf() {
@@ -1502,7 +1652,7 @@ async function handleDownloadPdf() {
   if (!bytes) return;
   const blob = new Blob([bytes], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
-  let name = (document.getElementById("fileNameInput").value || "").trim() || generateAutoFileName() || FORM_DEFS[currentFormKey].filePrefix;
+  let name = (document.getElementById("fileNameInput").value || "").trim() || generateAutoFileName() || dn(currentFormKey);
   name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/\.pdf$/i, "") + ".pdf";
   const a = document.createElement("a");
   a.href = url; a.download = name;
@@ -1636,6 +1786,7 @@ function openAdminPanel() {
   document.getElementById("admLeaders").value = (settings.staff.batchingLeaders || []).join(", ");
   document.getElementById("admRmActions").value = (settings.chips.rmRejectActions || []).join("\n");
   document.getElementById("admLocations").value = (settings.chips.locations || []).join(", ");
+  document.getElementById("admRmBalRemarks").value = (settings.chips.rmBalanceRemarks || ["BBAG-25Kgs", "BBAG", "25Kgs"]).join(", ");
 
   document.getElementById("pfoWoPrefix").value = settings.pfo.woPrefix;
   document.getElementById("pfoLotPrefix").value = settings.pfo.lotPrefix;
@@ -1667,6 +1818,17 @@ function openAdminPanel() {
     div.className = "field-grp";
     div.innerHTML = `<label>${esc(cfg.shortCode)} Font (pt)</label><input type="number" min="6.5" max="24" step="0.5" data-adm-fs="${key}" value="${val}" />`;
     fsHost.appendChild(div);
+  });
+
+  // Populate editable Document Names in Admin
+  const dnHost = document.getElementById("admDocNameGrid");
+  dnHost.innerHTML = "";
+  DOC_NAME_LABELS.forEach(([k, lbl]) => {
+    const val = settings.docNames?.[k] ?? FALLBACK_SETTINGS.docNames[k] ?? "";
+    const div = document.createElement("div");
+    div.className = "field-grp full";
+    div.innerHTML = `<label>${esc(lbl)}</label><input type="text" data-adm-dn="${k}" value="${esc(val)}" />`;
+    dnHost.appendChild(div);
   });
 
   // Populate all editable field prefixes in Admin
@@ -1730,6 +1892,9 @@ function collectAdminSettingsFromModal() {
     fontSizes[inp.dataset.admFs] = parseFloat(inp.value) || 14;
   });
 
+  const docNames = { ...settings.docNames };
+  document.querySelectorAll("[data-adm-dn]").forEach(inp => { docNames[inp.dataset.admDn] = inp.value.trim(); });
+
   const prefixes = { ...settings.prefixes };
   document.querySelectorAll("[data-adm-pf]").forEach(inp => {
     prefixes[inp.dataset.admPf] = inp.value;
@@ -1741,8 +1906,9 @@ function collectAdminSettingsFromModal() {
   });
 
   return {
-    configVersion: (Number(settings.configVersion) || 2) + 1,
+    configVersion: (Number(settings.configVersion) || 5) + 1,
     formOrder: [...adminDraftOrder],
+    docNames,
     staff: {
       supervisors: splitComma(document.getElementById("admSup").value),
       qc: splitComma(document.getElementById("admQc").value),
@@ -1750,6 +1916,7 @@ function collectAdminSettingsFromModal() {
     },
     chips: {
       rmRejectActions: splitLines(document.getElementById("admRmActions").value),
+      rmBalanceRemarks: splitComma(document.getElementById("admRmBalRemarks").value),
       locations: splitComma(document.getElementById("admLocations").value)
     },
     pfo: {
@@ -1826,7 +1993,7 @@ async function pushSettingsToGitHub() {
 
 function switchAdminTab(tab) {
   document.querySelectorAll("#adminModal .tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-  ["order", "staff", "pfo", "pco", "prefixes", "shared", "guides", "github"].forEach(t => {
+  ["order", "staff", "pfo", "pco", "docnames", "prefixes", "shared", "guides", "github"].forEach(t => {
     document.getElementById("admTab_" + t).classList.toggle("hidden", t !== tab);
   });
 }
@@ -1909,7 +2076,12 @@ document.getElementById("btnCloseResume").onclick = () => document.getElementByI
 document.getElementById("btnPreview").onclick = handlePreviewPdf;
 document.getElementById("btnDownload").onclick = handleDownloadPdf;
 document.getElementById("btnPreviewDownload").onclick = handleDownloadPdf;
-document.getElementById("btnClosePreview").onclick = () => { document.getElementById("previewModal").classList.remove("open"); document.getElementById("previewFrame").src = "about:blank"; };
+document.getElementById("btnClosePreview").onclick = () => { document.getElementById("previewModal").classList.remove("open"); previewPdfDoc = null; };
+document.getElementById("btnPrevPage").onclick = () => renderPreviewPage(previewPageNum - 1);
+document.getElementById("btnNextPage").onclick = () => renderPreviewPage(previewPageNum + 1);
+document.getElementById("previewPageInput").onchange = (e) => renderPreviewPage(parseInt(e.target.value, 10) || 1);
+document.getElementById("btnZoomIn").onclick = () => { previewScale = Math.min(2.4, previewScale + 0.2); renderPreviewPage(previewPageNum); };
+document.getElementById("btnZoomOut").onclick = () => { previewScale = Math.max(0.6, previewScale - 0.2); renderPreviewPage(previewPageNum); };
 
 // Filename & Reset
 document.getElementById("btnAutoName").onclick = () => { if (!formState) return; formState.manualFilename = false; updateAutoFileName(true); showToast("Filename updated!", "success"); };
