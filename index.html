@@ -7,7 +7,7 @@
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
 <meta name="theme-color" content="#0077D4" />
-<link rel="stylesheet" href="./css/styles.css?v=6" />
+<link rel="stylesheet" href="./css/styles.css?v=7" />
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
 <body>
@@ -32,7 +32,7 @@
       <button type="button" class="nav-item" id="navAdmin">🔐 <span>Admin Panel</span></button>
     </nav>
 
-    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v6</strong></div>
+    <div class="sidebar-foot">ANBROS INDUSTRIES(S) PTE LTD &bull; <strong>v7</strong></div>
   </aside>
 
   <!-- MAIN COLUMN -->
@@ -48,11 +48,16 @@
 
       <!-- Home Top Actions -->
       <div class="actions" id="homeActions">
-        <select class="theme-select" title="Theme">
+        <button type="button" class="btn" id="btnHomeImportPdf" title="Import any saved PDF and auto-open the matching form">📂 Import PDF</button>
+        <select class="theme-select" data-theme-picker title="Theme">
           <option value="light">☀️ Clean Light</option>
           <option value="dark">🌙 Midnight Dark</option>
+          <option value="slate">🪨 Graphite Pro</option>
+          <option value="nord">❄️ Arctic Nord</option>
           <option value="ocean">🌊 Ocean Blue</option>
           <option value="emerald">🌿 Emerald Lab</option>
+          <option value="lavender">💜 Royal Violet</option>
+          <option value="rose">🌸 Rose Quartz</option>
           <option value="sand">🌅 Warm Sand</option>
         </select>
         <button type="button" class="btn" id="btnHomeSettings">⚙️ Settings</button>
@@ -66,12 +71,12 @@
         <input type="file" id="tplFileInput" accept="application/pdf" style="display:none" />
         <input type="file" id="importPdfInput" accept="application/pdf" style="display:none" />
 
-        <button type="button" class="btn" id="btnImportPdf" title="Reload a saved PFO/PCO PDF">📂 Import PDF</button>
+        <button type="button" class="btn" id="btnImportPdf" title="Import &amp; extract text from a saved PDF (all 7 forms)">📂 Import PDF</button>
         <button type="button" class="btn" id="btnPreview">👁️ Preview PDF</button>
         <button type="button" class="btn" id="btnSettings" title="General Settings (Theme, Color, Font Sizes)">⚙️ Settings</button>
         <button type="button" class="btn" id="btnEditorAdmin" title="Admin Global Customization">🔐 Admin</button>
         <button type="button" class="btn btn-danger" id="btnReset">🗑️ Reset</button>
-        <button type="button" class="btn btn-primary" id="btnDownload">⬇️ Download PDF</button>
+        <button type="button" class="btn btn-primary" id="btnDownload" title="Save PDF (opens Save As dialog on supported browsers)">💾 Save PDF</button>
       </div>
     </header>
 
@@ -79,9 +84,10 @@
     <section class="home-wrap" id="homeView">
       <div class="home-head">
         <div>
-          <h2>Home</h2>
+          <h2>Production &amp; QC Dashboard</h2>
           <p>Select a form below. Entered details save automatically on this device.</p>
         </div>
+        <div class="home-stats" id="homeStats"></div>
       </div>
       <div class="tile-grid" id="tileGrid"></div>
     </section>
@@ -125,7 +131,7 @@
       <h2 id="previewTitle">👁️ PDF Preview</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn-sm" id="btnPreviewNewTab" title="Open PDF in a new browser tab">↗ Open in New Tab</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btnPreviewDownload">⬇️ Download PDF</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btnPreviewDownload">💾 Save PDF</button>
         <button type="button" class="btn btn-sm" id="btnClosePreview">✕ Close</button>
       </div>
     </div>
@@ -155,11 +161,15 @@
       <div class="modal-body">
         <div class="field-grp full">
           <label>App Theme</label>
-          <select id="genThemeSelect" class="theme-select" style="padding:8px 10px;font-size:13px;">
+          <select id="genThemeSelect" data-theme-picker class="theme-select" style="padding:8px 10px;font-size:13px;">
             <option value="light">☀️ Clean Light</option>
             <option value="dark">🌙 Midnight Dark</option>
+            <option value="slate">🪨 Graphite Pro</option>
+            <option value="nord">❄️ Arctic Nord</option>
             <option value="ocean">🌊 Ocean Blue</option>
             <option value="emerald">🌿 Emerald Lab</option>
+            <option value="lavender">💜 Royal Violet</option>
+            <option value="rose">🌸 Rose Quartz</option>
             <option value="sand">🌅 Warm Sand</option>
           </select>
         </div>
@@ -390,8 +400,8 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./js/forms-config.js?v=6"></script>
-<script src="./js/pdf-engine.js?v=6"></script>
-<script src="./js/app.js?v=6"></script>
+<script src="./js/forms-config.js?v=7"></script>
+<script src="./js/pdf-engine.js?v=7"></script>
+<script src="./js/app.js?v=7"></script>
 </body>
 </html>

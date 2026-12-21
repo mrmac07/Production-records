@@ -495,10 +495,16 @@ function renderSidebar() {
   });
 }
 
-function renderHomepage() {
+function renderHomepage(fromPopstate = false) {
+  const isPop = fromPopstate === true;
+  const wasInEditor = currentFormKey !== null;
   currentFormKey = null;
   formState = null;
-  if (window.location.hash) history.replaceState(null, "", window.location.pathname + window.location.search);
+  if (!isPop && wasInEditor) {
+    history.pushState({ view: "home" }, "", window.location.pathname + window.location.search);
+  } else if (!isPop && window.location.hash) {
+    history.replaceState({ view: "home" }, "", window.location.pathname + window.location.search);
+  }
 
   document.getElementById("homeView").classList.remove("hidden");
   document.getElementById("editorView").classList.add("hidden");
@@ -510,10 +516,12 @@ function renderHomepage() {
   const grid = document.getElementById("tileGrid");
   grid.innerHTML = "";
 
+  let draftCount = 0;
   settings.formOrder.forEach(key => {
     const cfg = FORM_DEFS[key];
     if (!cfg) return;
     const draft = getSavedDraftInfo(key);
+    if (draft.hasDraft) draftCount++;
 
     const tile = document.createElement("button");
     tile.type = "button";
@@ -524,13 +532,39 @@ function renderHomepage() {
         <div class="tile-code">${esc(fl(key).shortCode)}</div>
         <div class="tile-title">${esc(fl(key).title)}</div>
         <div class="tile-doc">${esc(cfg.docNo)}</div>
-        <div class="tile-draft">${draft.hasDraft ? `💾 ${esc(draft.label)}` : "✨ Ready"}</div>
+        <div class="tile-draft">${draft.hasDraft
+          ? `<span>💾 ${esc(draft.label)}</span><span class="tile-clear-draft" role="button" tabindex="0" title="Clear saved draft" data-clear-draft="${key}">✕</span>`
+          : "✨ Ready"}</div>
       </div>
       <div class="tile-footer"><span>Open Form</span><span>➔</span></div>
     `;
-    tile.onclick = () => handleFormSelect(key);
+    tile.onclick = (e) => {
+      if (e.target.closest("[data-clear-draft]")) return;
+      handleFormSelect(key);
+    };
+    const clearBtn = tile.querySelector("[data-clear-draft]");
+    if (clearBtn) {
+      const doClear = (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        if (!confirm(`Clear saved draft for ${fl(key).title}?`)) return;
+        localStorage.removeItem(STORAGE_STATE_PREFIX + key);
+        renderHomepage(true);
+        showToast(`Cleared draft for ${fl(key).shortCode}.`, "success");
+      };
+      clearBtn.onclick = doClear;
+      clearBtn.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") doClear(ev); };
+    }
     grid.appendChild(tile);
   });
+
+  const statsEl = document.getElementById("homeStats");
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span class="stat-pill">📄 ${settings.formOrder.length} Forms</span>
+      <span class="stat-pill ${draftCount > 0 ? 'has-drafts' : ''}">💾 ${draftCount} Saved Draft${draftCount === 1 ? '' : 's'}</span>
+    `;
+  }
 
   renderSidebar();
 }
@@ -551,10 +585,15 @@ function handleFormSelect(formKey) {
   }
 }
 
-function openEditor(formKey, resetFirst = false) {
+function openEditor(formKey, resetFirst = false, fromPopstate = false) {
+  const prevKey = currentFormKey;
   currentFormKey = formKey;
   const cfg = FORM_DEFS[formKey];
-  if (window.location.hash !== `#${formKey}`) history.replaceState(null, "", `#${formKey}`);
+  if (!fromPopstate && prevKey !== formKey) {
+    if (window.location.hash !== `#${formKey}`) {
+      history.pushState({ view: "editor", formKey }, "", `#${formKey}`);
+    }
+  }
 
   if (resetFirst) {
     formState = createFreshState(formKey);
@@ -1701,12 +1740,60 @@ async function handlePreviewPdf() {
 }
 
 async function handleDownloadPdf() {
+  if (!currentFormKey || isGeneratingPdf) return;
+  const cfg = FORM_DEFS[currentFormKey];
+  if (cfg.type === "pfo_pco" && extractPfoPcoLots(formState.rows, currentFormKey).length === 0) {
+    showToast(`Cannot download: Please enter at least one ${cfg.lotCode} number first.`, "error");
+    return;
+  }
+  const tplBytes = templateCache[currentFormKey];
+  if (!tplBytes) {
+    showToast(`Template PDF not loaded. Click '${document.getElementById("tplStatus").textContent}' to pick ${cfg.templateName}.`, "error");
+    document.getElementById("tplFileInput").click();
+    return;
+  }
+
+  let name = (document.getElementById("fileNameInput").value || "").trim() || generateAutoFileName() || dn(currentFormKey);
+  name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/\.pdf$/i, "") + ".pdf";
+
+  // Open native "Save As" dialog FIRST while user gesture is active (works even for 300-page Batch Records!)
+  let fileHandle = null;
+  if (typeof window.showSaveFilePicker === "function") {
+    try {
+      fileHandle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{
+          description: "PDF Document",
+          accept: { "application/pdf": [".pdf"] }
+        }]
+      });
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        showToast("Save cancelled.", "");
+        return;
+      }
+      console.warn("Save As picker unavailable, falling back to direct download:", err);
+      fileHandle = null;
+    }
+  }
+
   const bytes = await buildCurrentPdf(false);
   if (!bytes) return;
   const blob = new Blob([bytes], { type: "application/pdf" });
+
+  if (fileHandle) {
+    try {
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      showToast(`Saved ${fileHandle.name || name}`, "success");
+      return;
+    } catch (err) {
+      console.warn("Writing via File System Access failed, falling back to direct download:", err);
+    }
+  }
+
   const url = URL.createObjectURL(blob);
-  let name = (document.getElementById("fileNameInput").value || "").trim() || generateAutoFileName() || dn(currentFormKey);
-  name = name.replace(/[\\/:*?"<>|]/g, "-").replace(/\.pdf$/i, "") + ".pdf";
   const a = document.createElement("a");
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
@@ -1714,69 +1801,306 @@ async function handleDownloadPdf() {
   showToast(`Downloaded ${name}`, "success");
 }
 
-document.getElementById("btnImportPdf").onclick = () => document.getElementById("importPdfInput").click();
-document.getElementById("importPdfInput").onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file || !currentFormKey) return;
-  const cfg = FORM_DEFS[currentFormKey];
-  if (cfg.type !== "pfo_pco") { showToast("PDF re-import is supported for PFO & PCO records.", "error"); e.target.value = ""; return; }
-  try {
-    const col = cfg.colX;
-    const { PDFDocument, PDFName, PDFArray, PDFDict } = PDFLib;
-    const pdfDoc = await PDFDocument.load(await file.arrayBuffer());
-    const annots = pdfDoc.getPages()[0].node.lookup(PDFName.of("Annots"));
-    const imported = Array.from({ length: 5 }, () => createPfoPcoRow(false, currentFormKey));
+function extractPageAnnotations(page, pageH) {
+  const { PDFName, PDFArray, PDFDict } = PDFLib;
+  const annots = page.node.lookup(PDFName.of("Annots"));
+  const items = [];
+  if (!annots || !(annots instanceof PDFArray)) return items;
 
-    if (annots && annots instanceof PDFArray) {
-      for (let i = 0; i < annots.size(); i++) {
-        const annot = annots.lookup(i);
-        if (!(annot instanceof PDFDict)) continue;
-        const subtype = annot.get(PDFName.of("Subtype"));
-        if (!subtype || subtype.toString() !== "/FreeText") continue;
-        const rectObj = annot.lookup(PDFName.of("Rect")), contentsObj = annot.lookup(PDFName.of("Contents"));
-        if (!rectObj || !(rectObj instanceof PDFArray) || !contentsObj) continue;
+  for (let i = 0; i < annots.size(); i++) {
+    const annot = annots.lookup(i);
+    if (!(annot instanceof PDFDict)) continue;
+    const subtype = annot.get(PDFName.of("Subtype"));
+    if (!subtype || subtype.toString() !== "/FreeText") continue;
+    const rectObj = annot.lookup(PDFName.of("Rect"));
+    const contentsObj = annot.lookup(PDFName.of("Contents"));
+    if (!rectObj || !(rectObj instanceof PDFArray) || !contentsObj) continue;
 
-        const cx = (rectObj.get(0).asNumber() + rectObj.get(2).asNumber()) / 2;
-        const cyTop = cfg.pageHeight - (rectObj.get(1).asNumber() + rectObj.get(3).asNumber()) / 2;
-        const text = (typeof contentsObj.decodeText === "function" ? contentsObj.decodeText() : contentsObj.toString().replace(/^\(|\)$/g, "")).trim();
-        if (!text) continue;
+    const rx1 = rectObj.get(0).asNumber();
+    const ry1 = rectObj.get(1).asNumber();
+    const rx2 = rectObj.get(2).asNumber();
+    const ry2 = rectObj.get(3).asNumber();
+    const x1 = Math.min(rx1, rx2);
+    const x2 = Math.max(rx1, rx2);
+    const top = pageH - Math.max(ry1, ry2);
+    const bottom = pageH - Math.min(ry1, ry2);
+    const cx = (x1 + x2) / 2;
+    const cyTop = (top + bottom) / 2;
+    const text = (typeof contentsObj.decodeText === "function"
+      ? contentsObj.decodeText()
+      : contentsObj.toString().replace(/^\(|\)$/g, "")).trim();
+    if (!text) continue;
+    items.push({ x1, x2, top, bottom, cx, cyTop, text });
+  }
+  return items;
+}
 
-        const rIdx = cfg.rowBounds.findIndex(rb => cyTop >= rb.top - 2 && cyTop <= rb.bottom + 2);
-        if (rIdx < 0) continue;
-        const row = imported[rIdx], rb = cfg.rowBounds[rIdx];
-        row.active = true;
-        const inCol = (c) => cx >= c[0] - 2 && cx <= c[1] + 2;
+function matchMetaBox(item, metaBoxes) {
+  if (!metaBoxes) return null;
+  let bestKey = null;
+  let bestScore = Infinity;
+  for (const [key, box] of Object.entries(metaBoxes)) {
+    const [mx0, mTop, mx1, mBot] = box;
+    const xMatch = (item.x1 >= mx0 - 14 && item.x1 <= mx1 + 10) || (item.cx >= mx0 - 10 && item.cx <= mx1 + 10);
+    const yMatch = item.cyTop >= mTop - 5 && item.cyTop <= mBot + 5;
+    if (xMatch && yMatch) {
+      const midY = (mTop + mBot) / 2;
+      const score = Math.abs(item.cyTop - midY) * 4 + Math.abs(item.x1 - mx0) * 0.1;
+      if (score < bestScore) { bestScore = score; bestKey = key; }
+    }
+  }
+  return bestKey;
+}
 
-        if (inCol(col.dtl)) {
-          if (cyTop < rb.timeTop - 4) row.date = text;
-          else if (cyTop < rb.lineTop - 4) row.time = normalizeTime24To12(text);
-          else row.line = /2/.test(text) ? "Line 2" : /1/.test(text) ? "Line 1" : text;
-        } else if (inCol(col.prevWo)) { const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.prevWoNo = l[0] || ""; row.prevProd = l.slice(1).join(" "); }
-        else if (inCol(col.nextWo)) { const l = text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.nextWoNo = l[0] || ""; row.nextProd = l.slice(1).join(" "); }
-        else if (inCol(col.powder)) row.powderName = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim().toUpperCase();
-        else if (inCol(col.lotNo)) row.lotNo = text.toUpperCase();
-        else if (inCol(col.unitWt1)) row.unitWt1 = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.qty25kg)) row.qty25kg = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.qtyBag)) row.qtyBag = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.qtyBin)) row.qtyBin = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.comp)) { row.comp = text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, " + ").trim().toUpperCase(); row.compManual = true; }
-        else if (inCol(col.unitWt2)) row.unitWt2 = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.qtyAfter)) row.qtyAfter = PdfEngine.pad2Num(text.toUpperCase());
-        else if (inCol(col.pfoLot)) row.pfoLot = text.toUpperCase();
-        else if (inCol(col.remarks)) row.remarks = text.replace(/\r?\n/g, " ");
+function matchColKey(cx, colX) {
+  if (!colX) return null;
+  for (const [key, range] of Object.entries(colX)) {
+    if (cx >= range[0] - 2.5 && cx <= range[1] + 2.5) return key;
+  }
+  return null;
+}
+
+function matchRowIndex(item, rowYs) {
+  if (!rowYs || !rowYs.length) return -1;
+  // Use top edge + small offset so multi-row spillover boxes always map to their starting row!
+  const probeY = item.top + Math.min(4, Math.max(0.5, (item.bottom - item.top) / 2));
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < rowYs.length; i++) {
+    const [y0, y1] = rowYs[i];
+    if (probeY >= y0 - 2.5 && probeY <= y1 + 2.5) {
+      const dist = Math.abs(probeY - (y0 + y1) / 2);
+      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+    }
+  }
+  return bestIdx;
+}
+
+function appendImportedField(obj, key, text, preserveNewlines = false) {
+  const clean = preserveNewlines
+    ? text.replace(/\r\n/g, "\n").trim()
+    : text.replace(/\r?\n/g, " ").replace(/\s{2,}/g, " ").trim();
+  if (!clean) return;
+  if (obj[key]) obj[key] = obj[key] + (preserveNewlines ? "\n" : " ") + clean;
+  else obj[key] = clean;
+}
+
+function detectFormKeyFromPdf(pdfDoc, filename = "") {
+  const page0 = pdfDoc.getPages()[0];
+  const pageH = page0.getHeight();
+  const fname = String(filename || "").toUpperCase();
+
+  let bestKey = null;
+  let bestScore = -1;
+
+  for (const key of Object.keys(FORM_DEFS)) {
+    const cfg = FORM_DEFS[key];
+    // Filter by page height (within 15pt tolerance)
+    if (Math.abs(pageH - cfg.pageHeight) > 15) continue;
+
+    let score = 0;
+    const items = extractPageAnnotations(page0, cfg.pageHeight);
+    const allText = items.map(it => it.text.toUpperCase()).join(" ");
+
+    // 1. Filename & docName signals
+    const docUpper = (dn(key) || "").toUpperCase();
+    if (docUpper && fname.includes(docUpper)) score += 25;
+    if (key === "pfo" && (/\bPFO\b|FLUSH\s*OUT/i.test(fname) || /\bPFO-/i.test(allText))) score += 30;
+    if (key === "pco" && (/\bPCO\b|CHANGE\s*OVER/i.test(fname) || /\bPCO-/i.test(allText))) score += 30;
+    if (key === "overtails" && (/OVERTAILS|\bPSO\b/i.test(fname) || /\bPSO-/i.test(allText))) score += 30;
+    if (key === "rm_balance" && (/BALANCE/i.test(fname))) score += 25;
+    if (key === "rm_reject" && (/REJECTED\s*RAW|RM\s*REJECT/i.test(fname))) score += 25;
+    if (key === "fg_reject" && (/FINISHED\s*PRODUCT|FG\s*REJECT|ON\s*HOLD/i.test(fname))) score += 25;
+    if (key === "batch_l1" && (/BATCH|^\d{4}\.PDF$/i.test(fname) || /\b(1ST|2ND)\s*SHIFT\b/i.test(allText))) score += 25;
+    if (key === "batch_l1" && pdfDoc.getPageCount() > 1) score += 20;
+
+    // 2. Annotation coordinate match score
+    if (cfg.type === "pfo_pco") {
+      for (const it of items) {
+        const rIdx = cfg.rowBounds.findIndex(rb => it.cyTop >= rb.top - 2 && it.cyTop <= rb.bottom + 2);
+        if (rIdx >= 0 && matchColKey(it.cx, cfg.colX)) score += 2;
+      }
+    } else {
+      const rowBands = cfg.type === "batch_l1" ? cfg.boxYs : cfg.rowYs;
+      for (const it of items) {
+        if (matchMetaBox(it, cfg.metaBoxes)) score += 4;
+        else if (matchRowIndex(it, rowBands) >= 0 && matchColKey(it.cx, cfg.colX)) score += 2;
       }
     }
 
-    if (!imported.some(r => r.active)) showToast("No editable annotations found in this PDF.", "error");
-    else {
+    if (score > bestScore) { bestScore = score; bestKey = key; }
+  }
+  return bestScore > 0 ? bestKey : null;
+}
+
+let importAutoDetectMode = false;
+document.getElementById("btnHomeImportPdf").onclick = () => {
+  importAutoDetectMode = true;
+  document.getElementById("importPdfInput").click();
+};
+document.getElementById("btnImportPdf").onclick = () => {
+  importAutoDetectMode = false;
+  document.getElementById("importPdfInput").click();
+};
+document.getElementById("importPdfInput").onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const autoDetect = importAutoDetectMode || !currentFormKey;
+  importAutoDetectMode = false;
+  try {
+    const { PDFDocument } = PDFLib;
+    const pdfDoc = await PDFDocument.load(await file.arrayBuffer());
+
+    let targetKey = currentFormKey;
+    if (autoDetect) {
+      targetKey = detectFormKeyFromPdf(pdfDoc, file.name);
+      if (!targetKey) {
+        showToast("Could not auto-detect which form this PDF belongs to. Please open the form first and import.", "error");
+        e.target.value = "";
+        return;
+      }
+      openEditor(targetKey, false);
+    }
+
+    const cfg = FORM_DEFS[targetKey];
+    const pages = pdfDoc.getPages();
+    const page0 = pages[0];
+    const items = extractPageAnnotations(page0, cfg.pageHeight);
+
+    if (items.length === 0) {
+      showToast("No editable annotations found in this PDF.", "error");
+      e.target.value = "";
+      return;
+    }
+
+    if (cfg.type === "pfo_pco") {
+      const col = cfg.colX;
+      const imported = Array.from({ length: 5 }, () => createPfoPcoRow(false, currentFormKey));
+      for (const it of items) {
+        const rIdx = cfg.rowBounds.findIndex(rb => it.cyTop >= rb.top - 2 && it.cyTop <= rb.bottom + 2);
+        if (rIdx < 0) continue;
+        const row = imported[rIdx], rb = cfg.rowBounds[rIdx];
+        row.active = true;
+        const inCol = (c) => it.cx >= c[0] - 2 && it.cx <= c[1] + 2;
+
+        if (inCol(col.dtl)) {
+          if (it.cyTop < rb.timeTop - 4) row.date = it.text;
+          else if (it.cyTop < rb.lineTop - 4) row.time = normalizeTime24To12(it.text);
+          else row.line = /2/.test(it.text) ? "Line 2" : /1/.test(it.text) ? "Line 1" : it.text;
+        } else if (inCol(col.prevWo)) { const l = it.text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.prevWoNo = l[0] || ""; row.prevProd = l.slice(1).join(" "); }
+        else if (inCol(col.nextWo)) { const l = it.text.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean); row.nextWoNo = l[0] || ""; row.nextProd = l.slice(1).join(" "); }
+        else if (inCol(col.powder)) row.powderName = it.text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, "+").trim().toUpperCase();
+        else if (inCol(col.lotNo)) row.lotNo = it.text.toUpperCase();
+        else if (inCol(col.unitWt1)) row.unitWt1 = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.qty25kg)) row.qty25kg = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.qtyBag)) row.qtyBag = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.qtyBin)) row.qtyBin = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.comp)) { row.comp = it.text.replace(/\s*\n\s*/g, " ").replace(/\s*\+\s*/g, " + ").trim().toUpperCase(); row.compManual = true; }
+        else if (inCol(col.unitWt2)) row.unitWt2 = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.qtyAfter)) row.qtyAfter = PdfEngine.pad2Num(it.text.toUpperCase());
+        else if (inCol(col.pfoLot)) row.pfoLot = it.text.toUpperCase();
+        else if (inCol(col.remarks)) row.remarks = it.text.replace(/\r?\n/g, " ");
+      }
+      if (!imported.some(r => r.active)) {
+        showToast("No matching PFO/PCO fields found in this PDF.", "error");
+        e.target.value = "";
+        return;
+      }
       formState.rows = imported;
       formState.filename = file.name.replace(/\.pdf$/i, "");
       formState.manualFilename = false;
       document.getElementById("fileNameInput").value = formState.filename;
       saveFormState(); renderCurrentFormBody();
-      showToast("Imported saved PDF!", "success");
+      showToast(`Imported ${imported.filter(r => r.active).length} row(s) from ${fl(currentFormKey).shortCode} PDF!`, "success");
+    } else {
+      // Generic coordinate-based import for rm_balance, rm_reject, batch_l1, fg_reject, overtails
+      const rowBands = cfg.type === "batch_l1" ? cfg.boxYs : cfg.rowYs;
+      const newMeta = {};
+      Object.keys(createFreshState(currentFormKey).meta).forEach(k => {
+        newMeta[k] = typeof createFreshState(currentFormKey).meta[k] === "boolean" ? false : "";
+      });
+
+      const emptyRowTemplate = () => {
+        const blank = createBlankRowForType(cfg.type);
+        Object.keys(blank).forEach(k => { blank[k] = typeof blank[k] === "boolean" ? false : ""; });
+        return blank;
+      };
+      const rowSlots = Array.from({ length: rowBands.length }, emptyRowTemplate);
+      const rowTouched = new Array(rowBands.length).fill(false);
+      let metaHits = 0;
+      let firstBatchNo = "";
+
+      const multilineCols = new Set(["lotNo"]);
+
+      for (const it of items) {
+        // Skip Batch L1 total row (auto-calculated from rows)
+        if (cfg.type === "batch_l1" && cfg.totalRowY &&
+            it.cyTop >= cfg.totalRowY[0] - 2 && it.cyTop <= cfg.totalRowY[1] + 2) {
+          continue;
+        }
+
+        const metaKey = matchMetaBox(it, cfg.metaBoxes);
+        if (metaKey) {
+          if (cfg.type === "batch_l1" && metaKey === "batchNo") {
+            firstBatchNo = it.text;
+          } else {
+            appendImportedField(newMeta, metaKey, it.text, false);
+          }
+          metaHits++;
+          continue;
+        }
+
+        const rIdx = matchRowIndex(it, rowBands);
+        const colKey = matchColKey(it.cx, cfg.colX);
+        if (rIdx >= 0 && colKey) {
+          rowTouched[rIdx] = true;
+          if (cfg.type === "batch_l1" && colKey === "preWeigh") {
+            rowSlots[rIdx].preWeigh = true;
+          } else {
+            appendImportedField(rowSlots[rIdx], colKey, it.text, multilineCols.has(colKey));
+          }
+        }
+      }
+
+      // Batch L1: detect multi-page batch number range from first and last page
+      if (cfg.type === "batch_l1") {
+        if (pages.length > 1) {
+          const lastItems = extractPageAnnotations(pages[pages.length - 1], cfg.pageHeight);
+          let lastBatchNo = "";
+          for (const it of lastItems) {
+            if (matchMetaBox(it, cfg.metaBoxes) === "batchNo") { lastBatchNo = it.text; break; }
+          }
+          newMeta.useBatchRange = true;
+          newMeta.batchFrom = firstBatchNo || "01";
+          newMeta.batchTo = lastBatchNo || String(pages.length).padStart(2, "0");
+        } else if (firstBatchNo) {
+          newMeta.useBatchRange = true;
+          newMeta.batchFrom = firstBatchNo;
+          newMeta.batchTo = "";
+        }
+        if (!newMeta.shiftNo) newMeta.shiftNo = "1st Shift";
+      }
+
+      const compactRows = rowSlots.filter((_, i) => rowTouched[i]);
+      if (metaHits === 0 && compactRows.length === 0) {
+        showToast(`No matching ${fl(currentFormKey).shortCode} fields found in this PDF. Make sure you opened the matching form first.`, "error");
+        e.target.value = "";
+        return;
+      }
+
+      // Pad to at least 1 row if only header fields were present
+      formState.meta = newMeta;
+      formState.rows = compactRows.length > 0 ? compactRows : [createBlankRowForType(cfg.type)];
+      formState.filename = file.name.replace(/\.pdf$/i, "");
+      formState.manualFilename = false;
+      document.getElementById("fileNameInput").value = formState.filename;
+      saveFormState(); renderCurrentFormBody();
+      showToast(`Imported ${compactRows.length} row(s) & ${metaHits} header field(s) from PDF!`, "success");
     }
-  } catch (err) { showToast("Import failed: " + err.message, "error"); }
+  } catch (err) {
+    console.error(err);
+    showToast("Import failed: " + err.message, "error");
+  }
   e.target.value = "";
 };
 
@@ -2270,8 +2594,8 @@ function setAdmModalColor(hex) {
 // EVENT WIRING & BOOT
 // ============================================================
 document.getElementById("btnToggleSidebar").onclick = () => document.getElementById("sidebar").classList.toggle("collapsed");
-document.getElementById("navHome").onclick = renderHomepage;
-document.getElementById("btnHome").onclick = renderHomepage;
+document.getElementById("navHome").onclick = () => renderHomepage(false);
+document.getElementById("btnHome").onclick = () => renderHomepage(false);
 
 // Separate Settings (open to everyone) vs Admin (password protected)
 document.getElementById("navSettings").onclick = openGeneralSettings;
@@ -2349,16 +2673,53 @@ document.getElementById("btnReset").onclick = () => {
   showToast("Form reset.", "success");
 };
 
-// Theme Sync
+// Theme Sync (only real theme pickers, NOT other styled selects!)
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(STORAGE_THEME_KEY, t);
-  document.querySelectorAll(".theme-select").forEach(s => s.value = t);
+  document.querySelectorAll("[data-theme-picker]").forEach(s => { s.value = t; });
 }
-document.querySelectorAll(".theme-select").forEach(s => s.onchange = (e) => applyTheme(e.target.value));
+document.querySelectorAll("[data-theme-picker]").forEach(s => s.onchange = (e) => applyTheme(e.target.value));
 
-["resumeModal", "previewModal", "generalSettingsModal", "adminPassModal", "adminModal"].forEach(id => {
+const MODAL_IDS = ["resumeModal", "previewModal", "generalSettingsModal", "adminPassModal", "adminModal"];
+function closeAllModals() {
+  MODAL_IDS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove("open");
+  });
+  const pfFrame = document.getElementById("previewFrame");
+  if (pfFrame && pfFrame.src !== "about:blank") pfFrame.src = "about:blank";
+}
+
+MODAL_IDS.forEach(id => {
   document.getElementById(id).onclick = (e) => { if (e.target.id === id) e.target.classList.remove("open"); };
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeAllModals(); return; }
+  if ((e.ctrlKey || e.metaKey) && currentFormKey) {
+    const k = e.key.toLowerCase();
+    if (k === "s") {
+      e.preventDefault();
+      handleDownloadPdf();
+    } else if (k === "p") {
+      e.preventDefault();
+      handlePreviewPdf();
+    }
+  }
+});
+
+// Browser Back / Forward navigation (prevents Back button from closing the app!)
+window.addEventListener("popstate", (e) => {
+  closeAllModals();
+  const stateKey = e.state && e.state.view === "editor" ? e.state.formKey : null;
+  const hashKey = (window.location.hash || "").replace("#", "").toLowerCase();
+  const targetKey = stateKey || (FORM_DEFS[hashKey] ? hashKey : null);
+  if (targetKey && FORM_DEFS[targetKey]) {
+    openEditor(targetKey, false, true);
+  } else {
+    renderHomepage(true);
+  }
 });
 
 (function init() {
@@ -2367,8 +2728,20 @@ document.querySelectorAll(".theme-select").forEach(s => s.onchange = (e) => appl
   if (window.innerWidth <= 820) document.getElementById("sidebar").classList.add("collapsed");
 
   const hash = (window.location.hash || "").replace("#", "").toLowerCase();
-  if (FORM_DEFS[hash]) openEditor(hash, false);
-  else renderHomepage();
+  if (FORM_DEFS[hash]) {
+    // Seed Home in history before the direct-linked form so Back goes to Home instead of exiting!
+    history.replaceState({ view: "home" }, "", window.location.pathname + window.location.search);
+    history.pushState({ view: "editor", formKey: hash }, "", `#${hash}`);
+    openEditor(hash, false, true);
+  } else {
+    history.replaceState({ view: "home" }, "", window.location.pathname + window.location.search);
+    renderHomepage(true);
+  }
 
   syncGlobalSettings();
+
+  // Register Offline PWA Service Worker
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
 })();
