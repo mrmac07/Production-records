@@ -586,7 +586,8 @@ const FORM_DEFS = {
       workOrder: [115.0, 132.5, 304.0, 147.5],
       prodCode:  [426.0, 132.0, 563.0, 147.0]
     },
-    sigBoxes: { leader: [83.0, 728.0, 194.0, 756.0], verifier: [83.0, 777.0, 194.0, 805.0] }
+    sigBoxes: { leader: [83.0, 728.0, 194.0, 756.0], verifier: [83.0, 777.0, 194.0, 805.0] },
+    sigTextBoxes: { leader: [83.0, 731.8, 194.0, 746.8], verifier: [83.0, 781.2, 194.0, 796.2] }
   },
 
   fg_reject: {

@@ -1426,3 +1426,206 @@ table.record-table thead {
   background: var(--surface-2);
   color: var(--text);
 }
+
+/* ==================== V8: SIGNATURE FALLBACK & SCROLLABLE DATE PICKER ==================== */
+.meta-field label.sig-fallback-toggle,
+.sig-fallback-toggle {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sig-fallback-toggle:hover {
+  border-color: var(--accent);
+}
+.sig-badge-ok,
+.sig-badge-text,
+.sig-badge-warn {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sig-badge-text {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-left: 5px;
+}
+.sig-badge-warn {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 5px;
+}
+
+.date-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.date-input-wrap input {
+  flex: 1;
+  min-width: 0;
+}
+.date-pick-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  padding: 0;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.date-pick-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.date-input-wrap.compact {
+  gap: 2px;
+}
+.date-input-wrap.compact .date-pick-btn {
+  width: 22px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.date-wheel-popover {
+  position: fixed;
+  z-index: 220;
+  width: 264px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+.date-wheel-popover.open {
+  display: flex;
+  animation: fadeIn 0.14s ease;
+}
+.dw-head {
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+.dw-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.dw-col-labels {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  padding: 5px 8px 3px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface);
+}
+.dw-col-labels.two-col {
+  grid-template-columns: 1.3fr 1fr;
+}
+.dw-wheels {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  height: 160px;
+  padding: 0 8px;
+  background: var(--surface);
+}
+.dw-wheels.two-col {
+  grid-template-columns: 1.3fr 1fr;
+}
+.dw-highlight {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 64px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+.dw-col {
+  position: relative;
+  z-index: 2;
+  height: 160px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.dw-col::-webkit-scrollbar {
+  display: none;
+}
+.dw-spacer {
+  height: 64px;
+}
+.dw-item {
+  width: 100%;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  border-radius: 6px;
+  transition: color 0.12s ease, font-weight 0.12s ease;
+}
+.dw-item:hover {
+  color: var(--text);
+}
+.dw-item.active {
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 13.5px;
+}
+.dw-foot {
+  padding: 8px 11px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dw-foot small {
+  font-size: 10.5px;
+  color: var(--muted);
+}

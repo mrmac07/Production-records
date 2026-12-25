@@ -314,9 +314,9 @@ const PdfEngine = (() => {
   }
 
   function stampSignature(page, pageH, sigCache, staffName, box) {
-    if (!staffName || !box) return;
+    if (!staffName || !box) return false;
     const img = sigCache[String(staffName).trim().toLowerCase()];
-    if (!img) return;
+    if (!img) return false;
     const [x0, top, x1, bottom] = box;
     const maxW = Math.max(8, (x1 - x0) - 4);
     const maxH = Math.max(8, (bottom - top) - 3);
@@ -326,6 +326,7 @@ const PdfEngine = (() => {
     const drawX = x0 + (x1 - x0 - drawW) / 2;
     const drawY = (pageH - bottom) + (bottom - top - drawH) / 2;
     page.drawImage(img, { x: drawX, y: drawY, width: drawW, height: drawH });
+    return true;
   }
 
   const yieldUi = () => new Promise(r => setTimeout(r, 0));
@@ -356,11 +357,22 @@ const PdfEngine = (() => {
         const [copiedPage] = await outDoc.copyPages(tplDoc, [0]);
         outDoc.addPage(copiedPage);
         const w = createPageWriter(outDoc, copiedPage, font, cfg, settings.shared, formFontSize);
-        renderBatchL1Page(w, cfg, state, batchNums[i], formFontSize);
+        renderBatchL1Page(w, cfg, state, batchNums[i], formFontSize, settings);
 
         if (sigEnabled && cfg.sigBoxes) {
-          stampSignature(copiedPage, cfg.pageHeight, sigCache, state.meta.sigLeader, cfg.sigBoxes.leader);
-          stampSignature(copiedPage, cfg.pageHeight, sigCache, state.meta.sigVerifier, cfg.sigBoxes.verifier);
+          const leaderName = String(state.meta.sigLeader || "").trim();
+          const leaderStamped = stampSignature(copiedPage, cfg.pageHeight, sigCache, leaderName, cfg.sigBoxes.leader);
+          if (!leaderStamped && state.meta.sigLeaderUseName && leaderName) {
+            const box = cfg.sigTextBoxes?.leader || cfg.sigBoxes.leader;
+            w.addText(...box, leaderName, { align: "left", fontSize: Math.min(formFontSize, 11) });
+          }
+
+          const verifierName = String(state.meta.sigVerifier || "").trim();
+          const verifierStamped = stampSignature(copiedPage, cfg.pageHeight, sigCache, verifierName, cfg.sigBoxes.verifier);
+          if (!verifierStamped && state.meta.sigVerifierUseName && verifierName) {
+            const box = cfg.sigTextBoxes?.verifier || cfg.sigBoxes.verifier;
+            w.addText(...box, verifierName, { align: "left", fontSize: Math.min(formFontSize, 11) });
+          }
         }
 
         if (onProgress && (i % 4 === 0 || i === total - 1)) {
@@ -406,13 +418,13 @@ const PdfEngine = (() => {
         stampSignature(page, cfg.pageHeight, sigCache, state.meta.checkedQc, cfg.sigBoxes.checkedQc);
       }
     } else if (cfg.type === "fg_reject") {
-      renderFgRejectPage(w, cfg, state, formFontSize);
+      renderFgRejectPage(w, cfg, state, formFontSize, settings);
       if (sigEnabled && cfg.sigBoxes) {
         stampSignature(page, cfg.pageHeight, sigCache, state.meta.handedBy, cfg.sigBoxes.handedBy);
         stampSignature(page, cfg.pageHeight, sigCache, state.meta.verifiedQc, cfg.sigBoxes.verifiedQc);
       }
     } else if (cfg.type === "overtails") {
-      renderOvertailsPage(w, cfg, state, formFontSize);
+      renderOvertailsPage(w, cfg, state, formFontSize, settings);
       if (sigEnabled && cfg.sigBoxes) {
         stampSignature(page, cfg.pageHeight, sigCache, state.meta.verifiedQc, cfg.sigBoxes.verifiedQc);
       }
@@ -457,6 +469,12 @@ const PdfEngine = (() => {
     });
   }
 
+  function hasNonDefault(val, defVal) {
+    const s = String(val || "").trim();
+    if (!s) return false;
+    return s !== String(defVal || "").trim();
+  }
+
   // PRODUCTION BALANCE: SINGLE FreeText box per multi-line field spanning required rows!
   function renderRmBalancePage(w, cfg, state, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
@@ -474,11 +492,15 @@ const PdfEngine = (() => {
     const rowFs = Math.min(fs, 11.5);
     const linesPerRow = rowFs <= 9.5 ? 2 : 1;
     const defaultLoc = (settings.prefixes?.rmBal_location || "5P").trim() || "5P";
+    const defUnitWt = settings.prefixes?.rmBal_unitWt || "";
+    const defRemarks = settings.prefixes?.rmBal_remarks || "";
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.material, r.lotNo, r.good, r.damage, r.unitWt, r.totalWt, r.remarks].some(v => String(v || "").trim());
+      const hasData = [r.material, r.lotNo, r.good, r.damage, r.totalWt].some(v => String(v || "").trim())
+        || hasNonDefault(r.unitWt, defUnitWt)
+        || hasNonDefault(r.remarks, defRemarks);
       if (!hasData) return;
       snCount++;
 
@@ -547,11 +569,13 @@ const PdfEngine = (() => {
     const actW  = (col.action[1] - col.action[0]) - 5;
     const rowFs = Math.min(fs, 10.5);
     const defaultLoc = (settings.prefixes?.rmRej_location || "5P").trim() || "5P";
+    const defUnitWt = settings.prefixes?.rmRej_unitWt || "";
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.desc, r.groupNo, r.lotNo, r.qty, r.unitWt, r.defect, r.action].some(v => String(v || "").trim());
+      const hasData = [r.desc, r.groupNo, r.lotNo, r.qty, r.defect, r.action].some(v => String(v || "").trim())
+        || hasNonDefault(r.unitWt, defUnitWt);
       if (!hasData) return;
       snCount++;
 
@@ -587,7 +611,7 @@ const PdfEngine = (() => {
   }
 
   // BATCH RECORD LINE 1
-  function renderBatchL1Page(w, cfg, state, batchNumber, fs) {
+  function renderBatchL1Page(w, cfg, state, batchNumber, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
     w.addText(...mb.batchNo,   batchNumber,    { align: "left", fontSize: fs });
     w.addText(...mb.shiftNo,   m.shiftNo,      { align: "left", fontSize: fs });
@@ -600,12 +624,15 @@ const PdfEngine = (() => {
     const lotW  = (col.lotNo[1] - col.lotNo[0]) - 6;
     const descW = (col.desc[1] - col.desc[0]) - 6;
     const rowFs = Math.min(fs, 11.0);
+    const defUnitWt = settings?.prefixes?.batch_unitWt || "";
 
     let totalBags = 0, totalKg = 0, anyTotals = false;
 
     state.rows.forEach((r, idx) => {
       if (idx >= cfg.boxYs.length) return;
-      const hasData = [r.groupNo, r.lotNo, r.desc, r.unitWt, r.qtyBag, r.totalAmt].some(v => String(v || "").trim()) || r.preWeigh;
+      const hasData = [r.groupNo, r.lotNo, r.desc, r.qtyBag, r.totalAmt].some(v => String(v || "").trim())
+        || r.preWeigh
+        || hasNonDefault(r.unitWt, defUnitWt);
       if (!hasData) return;
 
       const [y0, y1] = cfg.boxYs[idx];
@@ -639,7 +666,7 @@ const PdfEngine = (() => {
   }
 
   // REJECTED FG: SINGLE FreeText box per multi-line field spanning required rows!
-  function renderFgRejectPage(w, cfg, state, fs) {
+  function renderFgRejectPage(w, cfg, state, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
     w.addText(...mb.date,       m.date,         { align: "left", fontSize: fs });
     w.addText(...mb.workOrder,  up(m.workOrder),{ align: "left", fontSize: fs });
@@ -651,11 +678,13 @@ const PdfEngine = (() => {
     const defW = (col.defect[1] - col.defect[0]) - 5;
     const actW = (col.action[1] - col.action[0]) - 5;
     const rowFs = Math.min(fs, 11.0);
+    const defLot = settings?.prefixes?.fgRej_lot || "";
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.lotNo, r.qty, r.unitWt, r.defect, r.action].some(v => String(v || "").trim());
+      const hasData = [r.qty, r.defect, r.action].some(v => String(v || "").trim())
+        || hasNonDefault(r.lotNo, defLot);
       if (!hasData) return;
       snCount++;
 
@@ -685,7 +714,7 @@ const PdfEngine = (() => {
   }
 
   // OVERTAILS: SINGLE FreeText box per multi-line Action or Remarks spanning required rows!
-  function renderOvertailsPage(w, cfg, state, fs) {
+  function renderOvertailsPage(w, cfg, state, fs, settings) {
     const m = state.meta, mb = cfg.metaBoxes;
     w.addText(...mb.workOrder,   up(m.workOrder), { align: "left", fontSize: fs });
     w.addText(...mb.product,     up(m.product),   { align: "left", fontSize: fs });
@@ -696,11 +725,17 @@ const PdfEngine = (() => {
     const actW = (col.action[1] - col.action[0]) - 5;
     const remW = (col.remarks[1] - col.remarks[0]) - 5;
     const rowFs = Math.min(fs, 11.0);
+    const p = settings?.prefixes || {};
 
     let pdfRow = 0, snCount = 0;
     state.rows.forEach((r) => {
       if (pdfRow >= cfg.rowYs.length) return;
-      const hasData = [r.date, r.shift, r.unitWt, r.noBag, r.action, r.checkedSup, r.psoLot, r.remarks].some(v => String(v || "").trim());
+      const hasData = [r.date, r.shift, r.checkedSup].some(v => String(v || "").trim())
+        || hasNonDefault(r.unitWt, p.over_unitWt)
+        || hasNonDefault(r.noBag, p.over_noBag)
+        || hasNonDefault(r.action, p.over_action)
+        || hasNonDefault(r.psoLot, p.over_lot)
+        || hasNonDefault(r.remarks, p.over_remarks);
       if (!hasData) return;
       snCount++;
 

@@ -66,9 +66,71 @@ function th(formKey, colKey, fallback = "") { return esc(settings.tableHeaders?.
 function isSigEnabled(formKey) { return Boolean(settings.signatures?.enabledForms?.[formKey]); }
 function hasSavedSig(name) { if (!name) return false; return Boolean(settings.signatures?.images?.[name] || Object.keys(settings.signatures?.images || {}).find(k => k.toLowerCase() === String(name).trim().toLowerCase())); }
 
-function getTodayStr() {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`;
+function getDateFormatSpec(formatHint = "DD/MM/YYYY") {
+  const hint = String(formatHint || "").trim();
+  const isMonthYear = /^[\/\-.]\s*(MM|\d{1,2})\s*[\/\-.]\s*(YYYY|\d{4})/i.test(hint) || /e\.g\.\s*[\/\-.]\d{1,2}[\/\-.]\d{4}/i.test(hint);
+  let sep = "/";
+  if (hint.includes(".")) sep = ".";
+  else if (hint.includes("-")) sep = "-";
+  else if (hint.includes("/")) sep = "/";
+  return { mode: isMonthYear ? "monthYear" : "full", sep };
+}
+
+function getBatchDateFormatHint() {
+  const pref = String(pf("batch_date") || "").trim();
+  if (pref && /^[\/\-.]/.test(pref)) return `${pref[0]}MM${pref[0]}YYYY`;
+  const hint = String((settings.placeholders && settings.placeholders.batch_date) || FALLBACK_SETTINGS.placeholders.batch_date || "");
+  if (hint.includes(".")) return ".MM.YYYY";
+  if (hint.includes("-")) return "-MM-YYYY";
+  return "/MM/YYYY";
+}
+
+function getFormDateFormatHint(formKey) {
+  const rawPh = (k, fb) => (settings.placeholders && settings.placeholders[k] !== undefined) ? settings.placeholders[k] : (FALLBACK_SETTINGS.placeholders[k] || fb);
+  if (formKey === "rm_balance") return rawPh("rmBal_date", "DD-MM-YYYY");
+  if (formKey === "rm_reject") return rawPh("rmRej_date", "DD.MM.YYYY");
+  if (formKey === "fg_reject") return rawPh("fgRej_date", "DD.MM.YYYY");
+  if (formKey === "batch_l1") return getBatchDateFormatHint();
+  if (formKey === "overtails") return rawPh("over_date", "DD/MM/YYYY");
+  return rawPh("pfo_date", "DD/MM/YYYY");
+}
+
+function formatDateBySpec(dateObj, spec) {
+  const d = dateObj instanceof Date && !isNaN(dateObj) ? dateObj : new Date();
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  if (spec.mode === "monthYear") return `${spec.sep}${mm}${spec.sep}${yyyy}`;
+  return `${dd}${spec.sep}${mm}${spec.sep}${yyyy}`;
+}
+
+function parseDateBySpec(rawStr, spec) {
+  const today = new Date();
+  const s = String(rawStr || "").trim();
+  if (!s) return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (spec.mode === "monthYear") {
+    const m = s.match(/(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
+    if (m) {
+      const mo = Math.min(12, Math.max(1, parseInt(m[1], 10)));
+      const yr = Math.min(2099, Math.max(1990, parseInt(m[2], 10)));
+      return new Date(yr, mo - 1, 1);
+    }
+    return new Date(today.getFullYear(), today.getMonth(), 1);
+  }
+  const m = s.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/);
+  if (m) {
+    const dy = Math.min(31, Math.max(1, parseInt(m[1], 10)));
+    const mo = Math.min(12, Math.max(1, parseInt(m[2], 10)));
+    let yr = parseInt(m[3], 10);
+    if (yr < 100) yr += 2000;
+    const maxDay = new Date(yr, mo, 0).getDate();
+    return new Date(yr, mo - 1, Math.min(dy, maxDay));
+  }
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+}
+
+function getTodayStr(formatHint = "DD/MM/YYYY") {
+  return formatDateBySpec(new Date(), getDateFormatSpec(formatHint));
 }
 
 function mergeSettings(base, incoming) {
@@ -125,21 +187,28 @@ function saveLocalSettings() {
   applyFillColor();
 }
 
-async function syncGlobalSettings() {
+async function syncGlobalSettings(force = false) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
   try {
-    const res = await fetch(`./config/settings.json?t=${Date.now()}`);
-    if (!res.ok) return;
+    const res = await fetch(`./config/settings.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return false;
     const remote = await res.json();
     const remoteVer = Number(remote.configVersion || 0);
     const localVer = Number(settings.configVersion || 0);
-    if (remoteVer > localVer) {
+    if (remoteVer > localVer || (force && remoteVer >= localVer)) {
       settings = mergeSettings(FALLBACK_SETTINGS, remote);
       saveLocalSettings();
-      if (!currentFormKey) renderHomepage();
-      else { renderSidebar(); renderCurrentFormBody(); }
-      showToast("Synced latest Admin settings from GitHub!", "success");
+      if (!force) {
+        if (!currentFormKey) renderHomepage();
+        else { renderSidebar(); renderCurrentFormBody(); }
+        showToast("Synced latest Admin settings from GitHub!", "success");
+      }
+      return true;
     }
-  } catch {}
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function applyFillColor() {
@@ -247,7 +316,7 @@ function createPfoPcoRow(active, formKey) {
   }
   const fs = settings[formKey] || settings.pfo;
   return {
-    active: true, date: getTodayStr(), time: "", line: "",
+    active: true, date: getTodayStr(getFormDateFormatHint(formKey)), time: "", line: "",
     prevWoNo: (fs.woPrefix || "").toUpperCase(), prevProd: "",
     nextWoNo: (fs.woPrefix || "").toUpperCase(), nextProd: "",
     powderName: (fs.powderName || "").toUpperCase(),
@@ -284,28 +353,34 @@ function createFreshState(formKey) {
   if (cfg.type === "rm_balance") {
     return {
       filename: "", manualFilename: false,
-      meta: { recordDate: getTodayStr(), workOrder: pf("rmBal_wo") || woPref, product: pf("rmBal_product"), leader: "", supervisor: "", qc: "" },
+      meta: { recordDate: getTodayStr(getFormDateFormatHint("rm_balance")), workOrder: pf("rmBal_wo") || woPref, product: pf("rmBal_product"), leader: "", supervisor: "", qc: "" },
       rows: Array.from({ length: 5 }, () => createBlankRowForType("rm_balance"))
     };
   }
   if (cfg.type === "rm_reject") {
     return {
       filename: "", manualFilename: false,
-      meta: { date: getTodayStr(), workOrder: pf("rmRej_wo"), poNo: pf("rmRej_po"), product: pf("rmRej_product"), regNo: pf("rmRej_reg"), handedBy: "", checkedQc: "" },
+      meta: { date: getTodayStr(getFormDateFormatHint("rm_reject")), workOrder: pf("rmRej_wo"), poNo: pf("rmRej_po"), product: pf("rmRej_product"), regNo: pf("rmRej_reg"), handedBy: "", checkedQc: "" },
       rows: Array.from({ length: 4 }, () => createBlankRowForType("rm_reject"))
     };
   }
   if (cfg.type === "batch_l1") {
     return {
       filename: "", manualFilename: false,
-      meta: { useBatchRange: false, batchFrom: pf("batch_from"), batchTo: pf("batch_to"), shiftNo: "1st Shift", batchDate: pf("batch_date"), workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code"), sigLeader: "", sigVerifier: "" },
+      meta: {
+        useBatchRange: false, batchFrom: pf("batch_from"), batchTo: pf("batch_to"),
+        shiftNo: "1st Shift", batchDate: getTodayStr(getFormDateFormatHint("batch_l1")),
+        workOrder: pf("batch_wo") || woPref, product: pf("batch_product"), prodCode: pf("batch_code"),
+        sigLeader: "", sigVerifier: "",
+        sigLeaderUseName: false, sigVerifierUseName: false
+      },
       rows: Array.from({ length: 8 }, () => createBlankRowForType("batch_l1"))
     };
   }
   if (cfg.type === "fg_reject") {
     return {
       filename: "", manualFilename: false,
-      meta: { date: getTodayStr(), workOrder: pf("fgRej_wo") || woPref, product: pf("fgRej_product"), handedBy: "", verifiedQc: "" },
+      meta: { date: getTodayStr(getFormDateFormatHint("fg_reject")), workOrder: pf("fgRej_wo") || woPref, product: pf("fgRej_product"), handedBy: "", verifiedQc: "" },
       rows: Array.from({ length: 4 }, () => createBlankRowForType("fg_reject"))
     };
   }
@@ -581,11 +656,11 @@ function handleFormSelect(formKey) {
     `;
     document.getElementById("resumeModal").classList.add("open");
   } else {
-    openEditor(formKey, false);
+    openEditor(formKey, true);
   }
 }
 
-function openEditor(formKey, resetFirst = false, fromPopstate = false) {
+function openEditor(formKey, resetFirst = false, fromPopstate = false, forceFreshTpl = false) {
   const prevKey = currentFormKey;
   currentFormKey = formKey;
   const cfg = FORM_DEFS[formKey];
@@ -616,13 +691,259 @@ function openEditor(formKey, resetFirst = false, fromPopstate = false) {
   renderSidebar();
   renderCurrentFormBody();
   updateAutoFileName();
-  autoLoadTemplate(formKey);
+  autoLoadTemplate(formKey, forceFreshTpl);
+}
+
+// ============================================================
+// SCROLLABLE DATE PICKER & WHEEL POPOVER (ALL FORMS)
+// ============================================================
+const MONTH_NAMES_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+let activeDatePopoverInput = null;
+let datePopoverEl = null;
+
+function dateInputHtml(attrs, value, placeholder, fmtHint, extraClass = "") {
+  const cls = extraClass ? ` ${extraClass}` : "";
+  return `<div class="date-input-wrap${cls}"><input type="text" ${attrs} data-date-input="1" data-date-fmt="${esc(fmtHint)}" value="${esc(value)}" placeholder="${esc(placeholder)}" title="Scroll mouse wheel to adjust date, or click 📅" /><button type="button" class="date-pick-btn" tabindex="-1" title="Open scrollable date picker">📅</button></div>`;
+}
+
+function closeDateWheelPopover() {
+  if (datePopoverEl) datePopoverEl.classList.remove("open");
+  activeDatePopoverInput = null;
+}
+
+function ensureDateWheelPopover() {
+  if (datePopoverEl) return datePopoverEl;
+  const el = document.createElement("div");
+  el.id = "dateWheelPopover";
+  el.className = "date-wheel-popover";
+  document.body.appendChild(el);
+  datePopoverEl = el;
+
+  document.addEventListener("mousedown", (e) => {
+    if (!datePopoverEl.classList.contains("open")) return;
+    if (datePopoverEl.contains(e.target)) return;
+    if (activeDatePopoverInput && activeDatePopoverInput.closest(".date-input-wrap")?.contains(e.target)) return;
+    closeDateWheelPopover();
+  });
+  window.addEventListener("resize", () => {
+    if (datePopoverEl.classList.contains("open")) closeDateWheelPopover();
+  });
+  return el;
+}
+
+function setDateInputValue(inp, dateObj, spec) {
+  const formatted = formatDateBySpec(dateObj, spec);
+  // Activate PFO/PCO row cleanly if needed before setting date
+  if (currentFormKey && FORM_DEFS[currentFormKey]?.type === "pfo_pco" && inp.dataset.row !== undefined) {
+    const rIdx = parseInt(inp.dataset.row, 10);
+    if (!isNaN(rIdx) && formState?.rows?.[rIdx] && !formState.rows[rIdx].active) {
+      formState.rows[rIdx] = createPfoPcoRow(true, currentFormKey);
+      formState.rows[rIdx].date = formatted;
+      saveFormState();
+      renderCurrentFormBody();
+      const freshInp = document.querySelector(`[data-row="${rIdx}"][data-field="date"]`);
+      if (freshInp) activeDatePopoverInput = freshInp;
+      return;
+    }
+  }
+  inp.value = formatted;
+  inp.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function openDateWheelPopover(inp) {
+  const pop = ensureDateWheelPopover();
+  if (activeDatePopoverInput === inp && pop.classList.contains("open")) {
+    closeDateWheelPopover();
+    return;
+  }
+  activeDatePopoverInput = inp;
+
+  const spec = getDateFormatSpec(inp.dataset.dateFmt || getFormDateFormatHint(currentFormKey));
+  const parsed = parseDateBySpec(inp.value, spec);
+  const state = {
+    day: parsed.getDate(),
+    month: parsed.getMonth() + 1,
+    year: parsed.getFullYear()
+  };
+
+  const today = new Date();
+  const minYear = Math.min(state.year, today.getFullYear()) - 5;
+  const maxYear = Math.max(state.year, today.getFullYear()) + 5;
+  const isMonthYear = spec.mode === "monthYear";
+
+  const makeItemsHtml = (items, selectedVal) =>
+    `<div class="dw-spacer"></div>` +
+    items.map(it => `<button type="button" class="dw-item ${it.val === selectedVal ? "active" : ""}" data-dw-val="${it.val}">${esc(it.label)}</button>`).join("") +
+    `<div class="dw-spacer"></div>`;
+
+  const daysInMonth = (yr, mo) => new Date(yr, mo, 0).getDate();
+  const buildDays = () => Array.from({ length: daysInMonth(state.year, state.month) }, (_, i) => ({ val: i + 1, label: String(i + 1).padStart(2, "0") }));
+  const months = MONTH_NAMES_SHORT.map((name, i) => ({ val: i + 1, label: `${String(i + 1).padStart(2, "0")} ${name}` }));
+  const years = Array.from({ length: maxYear - minYear + 1 }, (_, i) => ({ val: minYear + i, label: String(minYear + i) }));
+
+  pop.innerHTML = `
+    <div class="dw-head">
+      <span>${isMonthYear ? "Scroll Month / Year" : "Scroll Date"}</span>
+      <div class="dw-head-btns">
+        <button type="button" class="btn btn-sm dw-today-btn">Today</button>
+        <button type="button" class="btn btn-sm dw-close-btn" title="Close">✕</button>
+      </div>
+    </div>
+    <div class="dw-col-labels ${isMonthYear ? "two-col" : ""}">
+      ${isMonthYear ? "" : "<span>Day</span>"}<span>Month</span><span>Year</span>
+    </div>
+    <div class="dw-wheels ${isMonthYear ? "two-col" : ""}">
+      <div class="dw-highlight"></div>
+      ${isMonthYear ? "" : `<div class="dw-col" data-dw-col="day">${makeItemsHtml(buildDays(), state.day)}</div>`}
+      <div class="dw-col" data-dw-col="month">${makeItemsHtml(months, state.month)}</div>
+      <div class="dw-col" data-dw-col="year">${makeItemsHtml(years, state.year)}</div>
+    </div>
+    <div class="dw-foot">
+      <small>Scroll wheel or tap</small>
+      <button type="button" class="btn btn-primary btn-sm dw-done-btn">Done</button>
+    </div>
+  `;
+
+  const ITEM_H = 32;
+  const applyDate = () => {
+    const maxD = daysInMonth(state.year, state.month);
+    if (state.day > maxD) state.day = maxD;
+    const dObj = new Date(state.year, state.month - 1, isMonthYear ? 1 : state.day);
+    if (activeDatePopoverInput) setDateInputValue(activeDatePopoverInput, dObj, spec);
+  };
+
+  const scrollColToVal = (colEl, val, smooth = false) => {
+    if (!colEl) return;
+    const items = Array.from(colEl.querySelectorAll(".dw-item"));
+    const idx = items.findIndex(b => parseInt(b.dataset.dwVal, 10) === val);
+    if (idx < 0) return;
+    items.forEach((b, i) => b.classList.toggle("active", i === idx));
+    colEl.scrollTo({ top: idx * ITEM_H, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  const refreshDaysCol = () => {
+    const dayCol = pop.querySelector('[data-dw-col="day"]');
+    if (!dayCol) return;
+    const maxD = daysInMonth(state.year, state.month);
+    if (state.day > maxD) state.day = maxD;
+    dayCol.innerHTML = makeItemsHtml(buildDays(), state.day);
+    bindColClicks(dayCol, "day");
+    scrollColToVal(dayCol, state.day, false);
+  };
+
+  let suppressScroll = true;
+  const bindColClicks = (colEl, colKey) => {
+    colEl.querySelectorAll(".dw-item").forEach(btn => {
+      btn.onclick = () => {
+        const val = parseInt(btn.dataset.dwVal, 10);
+        state[colKey] = val;
+        if ((colKey === "month" || colKey === "year") && !isMonthYear) refreshDaysCol();
+        suppressScroll = true;
+        scrollColToVal(colEl, val, true);
+        setTimeout(() => { suppressScroll = false; }, 180);
+        applyDate();
+      };
+    });
+  };
+
+  pop.querySelectorAll(".dw-col").forEach(colEl => {
+    const colKey = colEl.dataset.dwCol;
+    bindColClicks(colEl, colKey);
+    let timer = null;
+    colEl.addEventListener("scroll", () => {
+      if (suppressScroll) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const items = Array.from(colEl.querySelectorAll(".dw-item"));
+        const idx = Math.min(items.length - 1, Math.max(0, Math.round(colEl.scrollTop / ITEM_H)));
+        const picked = items[idx];
+        if (!picked) return;
+        const val = parseInt(picked.dataset.dwVal, 10);
+        items.forEach((b, i) => b.classList.toggle("active", i === idx));
+        if (state[colKey] !== val) {
+          state[colKey] = val;
+          if ((colKey === "month" || colKey === "year") && !isMonthYear) refreshDaysCol();
+          applyDate();
+        }
+      }, 70);
+    }, { passive: true });
+  });
+
+  pop.querySelector(".dw-today-btn").onclick = () => {
+    const now = new Date();
+    state.day = now.getDate();
+    state.month = now.getMonth() + 1;
+    state.year = now.getFullYear();
+    suppressScroll = true;
+    if (!isMonthYear) refreshDaysCol();
+    scrollColToVal(pop.querySelector('[data-dw-col="month"]'), state.month, true);
+    scrollColToVal(pop.querySelector('[data-dw-col="year"]'), state.year, true);
+    setTimeout(() => { suppressScroll = false; }, 200);
+    applyDate();
+  };
+  pop.querySelector(".dw-close-btn").onclick = closeDateWheelPopover;
+  pop.querySelector(".dw-done-btn").onclick = closeDateWheelPopover;
+
+  // Position near input within viewport
+  pop.classList.add("open");
+  const rect = (inp.closest(".date-input-wrap") || inp).getBoundingClientRect();
+  const popW = pop.offsetWidth || 256;
+  const popH = pop.offsetHeight || 270;
+  let left = rect.left;
+  if (left + popW > window.innerWidth - 10) left = Math.max(10, window.innerWidth - popW - 10);
+  let top = rect.bottom + 6;
+  if (top + popH > window.innerHeight - 10) top = Math.max(10, rect.top - popH - 6);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+
+  // Scroll wheels to initial values
+  requestAnimationFrame(() => {
+    scrollColToVal(pop.querySelector('[data-dw-col="day"]'), state.day, false);
+    scrollColToVal(pop.querySelector('[data-dw-col="month"]'), state.month, false);
+    scrollColToVal(pop.querySelector('[data-dw-col="year"]'), state.year, false);
+    setTimeout(() => { suppressScroll = false; }, 120);
+  });
+}
+
+function bindScrollableDates() {
+  document.querySelectorAll("#editorBody [data-date-input]").forEach(inp => {
+    const spec = getDateFormatSpec(inp.dataset.dateFmt || getFormDateFormatHint(currentFormKey));
+
+    inp.addEventListener("wheel", (e) => {
+      if (Math.abs(e.deltaY) < 1) return;
+      e.preventDefault();
+      const dir = e.deltaY < 0 ? 1 : -1;
+      const cur = parseDateBySpec(inp.value, spec);
+      if (!inp.value.trim()) {
+        setDateInputValue(inp, cur, spec);
+        return;
+      }
+      if (spec.mode === "monthYear") {
+        if (e.shiftKey) cur.setFullYear(cur.getFullYear() + dir);
+        else cur.setMonth(cur.getMonth() + dir);
+      } else {
+        if (e.shiftKey) cur.setMonth(cur.getMonth() + dir);
+        else cur.setDate(cur.getDate() + dir);
+      }
+      setDateInputValue(inp, cur, spec);
+    }, { passive: false });
+
+    const btn = inp.closest(".date-input-wrap")?.querySelector(".date-pick-btn");
+    if (btn) {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openDateWheelPopover(inp);
+      };
+    }
+  });
 }
 
 // ============================================================
 // DYNAMIC EDITOR RENDERER
 // ============================================================
 function renderCurrentFormBody() {
+  closeDateWheelPopover();
   const host = document.getElementById("editorBody");
   const cfg = FORM_DEFS[currentFormKey];
   host.innerHTML = "";
@@ -633,11 +954,14 @@ function renderCurrentFormBody() {
   else if (cfg.type === "batch_l1") renderBatchL1Editor(host, cfg);
   else if (cfg.type === "fg_reject") renderFgRejectEditor(host, cfg);
   else if (cfg.type === "overtails") renderOvertailsEditor(host, cfg);
+
+  bindScrollableDates();
 }
 
 // ---------- 1 & 2. PFO / PCO EDITOR ----------
 function renderPfoPcoEditor(host, cfg) {
   const fs = settings[currentFormKey] || settings.pfo;
+  const pfoDateFmt = getFormDateFormatHint(currentFormKey);
 
   host.innerHTML = `
     <section class="sheet-card">
@@ -657,7 +981,7 @@ function renderPfoPcoEditor(host, cfg) {
       <div class="table-scroll">
         <table class="record-table" style="min-width:1380px;">
           <colgroup>
-            <col style="width:58px;"><col style="width:136px;"><col style="width:108px;"><col style="width:108px;">
+            <col style="width:58px;"><col style="width:146px;"><col style="width:108px;"><col style="width:108px;">
             <col style="width:82px;"><col style="width:96px;"><col style="width:52px;"><col style="width:60px;">
             <col style="width:54px;"><col style="width:54px;"><col style="width:96px;"><col style="width:52px;">
             <col style="width:52px;"><col style="width:74px;"><col style="width:96px;"><col style="width:160px;">
@@ -708,7 +1032,7 @@ function renderPfoPcoEditor(host, cfg) {
       <td>
         <div class="dtl-stack">
           <div class="dtl-item"><span class="dtl-lbl">Date:</span>
-            <input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="${ph('pfo_date')}" />
+            ${dateInputHtml(`class="cell-input" data-row="${idx}" data-field="date"`, r.date, ph("pfo_date"), pfoDateFmt, "compact")}
           </div>
           <div class="dtl-item"><span class="dtl-lbl">Time:</span>
             <div class="time-row">
@@ -959,7 +1283,7 @@ function bindPfoPcoEvents(fs) {
         if (field === "time" && el.value.trim()) { const c = normalizeTime24To12(el.value); el.value = c; formState.rows[idx].time = c; }
         if (PFO_NUM_FIELDS.has(field) && el.value.trim()) { const p = PdfEngine.pad2Num(el.value); el.value = p; formState.rows[idx][field] = p; }
         if (!el.value.trim()) {
-          if (field === "date") { el.value = getTodayStr(); formState.rows[idx].date = el.value; }
+          if (field === "date") { el.value = getTodayStr(getFormDateFormatHint(currentFormKey)); formState.rows[idx].date = el.value; }
           if (field === "unitWt1") { el.value = PdfEngine.pad2Num(fs.unitWt.toUpperCase()); formState.rows[idx].unitWt1 = el.value; }
           if (field === "unitWt2") { el.value = PdfEngine.pad2Num(fs.unitWt.toUpperCase()); formState.rows[idx].unitWt2 = el.value; }
           if (field === "powderName") { el.value = fs.powderName.toUpperCase(); formState.rows[idx].powderName = el.value; }
@@ -977,19 +1301,36 @@ function bindPfoPcoEvents(fs) {
   });
 }
 
-// Helper: Quick-select staff field widget
-function staffFieldHtml(metaKey, label, list, currentVal) {
+// Helper: Signature status badge + quick-select staff field widget
+function getSigStatusBadgeHtml(currentVal, hasFallbackOpt = false, useNameFallback = false) {
+  const sigOn = isSigEnabled(currentFormKey);
+  if (!sigOn) return "";
+  const trimmed = String(currentVal || "").trim();
+  if (trimmed && hasSavedSig(trimmed)) return `<span class="sig-badge-ok">✓ E-Sign Ready</span>`;
+  if (trimmed && hasFallbackOpt && useNameFallback) return `<span class="sig-badge-text">✎ Name Text</span>`;
+  if (trimmed && hasFallbackOpt) return `<span class="sig-badge-warn">No saved sig</span>`;
+  return "";
+}
+
+function staffFieldHtml(metaKey, label, list, currentVal, opts = {}) {
   const sigOn = isSigEnabled(currentFormKey);
   const pills = (list || []).map(name => {
     const icon = (sigOn && hasSavedSig(name)) ? ' ✍️' : '';
     return `<button type="button" class="bubble-pill ${currentVal === name ? 'active' : ''}" data-meta-pick="${metaKey}" data-val="${esc(name)}">${esc(name)}${icon}</button>`;
   }).join("");
-  const badge = (sigOn && hasSavedSig(currentVal)) ? `<span class="sig-badge-ok">✓ E-Sign Ready</span>` : '';
+  const hasFallbackOpt = Boolean(opts.checkboxId);
+  const badge = getSigStatusBadgeHtml(currentVal, hasFallbackOpt, Boolean(opts.checkboxChecked));
+  const checkboxHtml = hasFallbackOpt ? `
+      <label class="check-toggle sig-fallback-toggle">
+        <input type="checkbox" id="${esc(opts.checkboxId)}" ${opts.checkboxChecked ? "checked" : ""} />
+        <span>${esc(opts.checkboxLabel || "Write name if signature not saved")}</span>
+      </label>` : "";
   return `
     <div class="meta-field">
-      <label>${esc(label)}${badge}</label>
+      <label>${esc(label)}<span data-sig-badge="${esc(metaKey)}">${badge}</span></label>
       <input type="text" data-meta="${metaKey}" value="${esc(currentVal)}" placeholder="Type or select below…" />
       <div class="bubble-row">${pills}</div>
+      ${checkboxHtml}
     </div>
   `;
 }
@@ -1169,7 +1510,7 @@ function renderRmBalanceEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Record Date</label><input type="text" data-meta="recordDate" value="${esc(m.recordDate)}" placeholder="${ph('rmBal_date')}" /></div>
+      <div class="meta-field"><label>Record Date</label>${dateInputHtml('data-meta="recordDate"', m.recordDate, ph("rmBal_date"), getFormDateFormatHint("rm_balance"))}</div>
       <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('rmBal_wo')}" /></div>
       <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('rmBal_product')}" /></div>
     </section>
@@ -1277,7 +1618,7 @@ function renderRmRejectEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="${ph('rmRej_date')}" /></div>
+      <div class="meta-field"><label>Date</label>${dateInputHtml('data-meta="date"', m.date, ph("rmRej_date"), getFormDateFormatHint("rm_reject"))}</div>
       <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('rmRej_wo')}" /></div>
       <div class="meta-field"><label>PO No. (Paper Bag Only)</label><input type="text" data-meta="poNo" value="${esc(m.poNo)}" placeholder="${ph('rmRej_po')}" /></div>
       <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('rmRej_product')}" /></div>
@@ -1392,7 +1733,7 @@ function renderBatchL1Editor(host, cfg) {
           <button type="button" class="bubble-pill ${m.shiftNo === '2nd Shift' ? 'active' : ''}" data-meta-pick="shiftNo" data-val="2nd Shift">2nd Shift</button>
         </div>
       </div>
-      <div class="meta-field"><label>Batching Date (Space left for manual day)</label><input type="text" data-meta="batchDate" value="${esc(m.batchDate)}" placeholder="${ph('batch_date')}" /></div>
+      <div class="meta-field"><label>Batching Date (Space left for manual day)</label>${dateInputHtml('data-meta="batchDate"', m.batchDate, ph("batch_date"), getFormDateFormatHint("batch_l1"))}</div>
       <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('batch_wo')}" /></div>
       <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('batch_product')}" /></div>
       <div class="meta-field"><label>Finished Product Code</label><input type="text" data-meta="prodCode" value="${esc(m.prodCode)}" placeholder="${ph('batch_code')}" /></div>
@@ -1433,8 +1774,16 @@ function renderBatchL1Editor(host, cfg) {
     </section>
     ${isSigEnabled("batch_l1") ? `
     <section class="signoff-card">
-      ${staffFieldHtml("sigLeader", "Checked by (Batching Leader) — E-Signature", settings.staff.batchingLeaders, m.sigLeader || "")}
-      ${staffFieldHtml("sigVerifier", "Verified by (Supervisor / QC) — E-Signature", verifiers, m.sigVerifier || "")}
+      ${staffFieldHtml("sigLeader", "Checked by (Batching Leader) — E-Signature", settings.staff.batchingLeaders, m.sigLeader || "", {
+        checkboxId: "chkSigLeaderUseName",
+        checkboxChecked: Boolean(m.sigLeaderUseName),
+        checkboxLabel: "Write name in signature place if signature not saved"
+      })}
+      ${staffFieldHtml("sigVerifier", "Verified by (Supervisor / QC) — E-Signature", verifiers, m.sigVerifier || "", {
+        checkboxId: "chkSigVerifierUseName",
+        checkboxChecked: Boolean(m.sigVerifierUseName),
+        checkboxLabel: "Write name in signature place if signature not saved"
+      })}
     </section>` : ""}
   `;
 
@@ -1462,11 +1811,35 @@ function renderBatchL1Editor(host, cfg) {
       renderCurrentFormBody();
     };
   }
+  const updateBatchSigBadge = (metaKey, flagKey) => {
+    const el = document.querySelector(`[data-sig-badge="${metaKey}"]`);
+    if (el) el.innerHTML = getSigStatusBadgeHtml(formState.meta[metaKey] || "", true, Boolean(formState.meta[flagKey]));
+  };
+  const chkSigLeader = document.getElementById("chkSigLeaderUseName");
+  if (chkSigLeader) {
+    chkSigLeader.onchange = () => {
+      formState.meta.sigLeaderUseName = chkSigLeader.checked;
+      saveFormState();
+      updateBatchSigBadge("sigLeader", "sigLeaderUseName");
+    };
+  }
+  const chkSigVerifier = document.getElementById("chkSigVerifierUseName");
+  if (chkSigVerifier) {
+    chkSigVerifier.onchange = () => {
+      formState.meta.sigVerifierUseName = chkSigVerifier.checked;
+      saveFormState();
+      updateBatchSigBadge("sigVerifier", "sigVerifierUseName");
+    };
+  }
   bindMetaInputs((k) => {
     if (k === "batchFrom" || k === "batchTo") {
       const cnt = formState.meta.useBatchRange ? PdfEngine.buildBatchNumbers(formState.meta.batchFrom, formState.meta.batchTo, minDig).length : 1;
       const lbl = document.getElementById("batchPageCount");
       if (lbl) lbl.textContent = formState.meta.useBatchRange ? `(${cnt} pg${cnt > 1 ? 's' : ''})` : "(Blank • 1 pg)";
+    } else if (k === "sigLeader") {
+      updateBatchSigBadge("sigLeader", "sigLeaderUseName");
+    } else if (k === "sigVerifier") {
+      updateBatchSigBadge("sigVerifier", "sigVerifierUseName");
     }
   });
 
@@ -1506,7 +1879,7 @@ function renderFgRejectEditor(host, cfg) {
 
   host.innerHTML = `
     <section class="meta-card">
-      <div class="meta-field"><label>Date</label><input type="text" data-meta="date" value="${esc(m.date)}" placeholder="${ph('fgRej_date')}" /></div>
+      <div class="meta-field"><label>Date</label>${dateInputHtml('data-meta="date"', m.date, ph("fgRej_date"), getFormDateFormatHint("fg_reject"))}</div>
       <div class="meta-field"><label>Work Order No.</label><input type="text" data-meta="workOrder" value="${esc(m.workOrder)}" placeholder="${ph('fgRej_wo')}" /></div>
       <div class="meta-field"><label>Finished Product Name</label><input type="text" data-meta="product" value="${esc(m.product)}" placeholder="${ph('fgRej_product')}" /></div>
     </section>
@@ -1566,6 +1939,7 @@ function renderFgRejectEditor(host, cfg) {
 function renderOvertailsEditor(host, cfg) {
   const m = formState.meta;
   const sups = settings.staff.supervisors || [];
+  const overDateFmt = getFormDateFormatHint("overtails");
 
   host.innerHTML = `
     <section class="meta-card">
@@ -1579,9 +1953,9 @@ function renderOvertailsEditor(host, cfg) {
         <div class="hint-bar"><span><kbd>Enter</kbd> / <kbd>↑↓←→</kbd> Navigate</span></div>
       </div>
       <div class="table-scroll">
-        <table class="record-table" style="min-width:1180px;">
+        <table class="record-table" style="min-width:1200px;">
           <colgroup>
-            <col style="width:44px;"><col style="width:96px;"><col style="width:82px;"><col style="width:76px;">
+            <col style="width:44px;"><col style="width:118px;"><col style="width:82px;"><col style="width:76px;">
             <col style="width:84px;"><col style="width:210px;"><col style="width:130px;"><col style="width:130px;"><col style="width:140px;"><col style="width:42px;">
           </colgroup>
           <thead>
@@ -1615,7 +1989,7 @@ function renderOvertailsEditor(host, cfg) {
     const supChips = sups.map(s => `<button type="button" class="quick-chip" data-row-chip="${idx}" data-field="checkedSup" data-val="${esc(s)}">${esc(s)}</button>`).join("");
     tr.innerHTML = `
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="sn" value="${esc(r.sn)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
-      <td><input type="text" class="cell-input" data-row="${idx}" data-field="date" value="${esc(r.date)}" placeholder="${ph('pfo_date')}" /></td>
+      <td>${dateInputHtml(`class="cell-input" data-row="${idx}" data-field="date"`, r.date, ph("over_date"), overDateFmt, "compact")}</td>
       <td>
         <input type="text" class="cell-input" data-row="${idx}" data-field="shift" value="${esc(r.shift)}" placeholder="${ph('over_shift')}" />
         <div class="chip-bar">
@@ -1645,13 +2019,26 @@ function renderOvertailsEditor(host, cfg) {
 // ============================================================
 // TEMPLATE LOADING, PREVIEW PDF, DOWNLOAD PDF & IMPORT PDF
 // ============================================================
-async function autoLoadTemplate(formKey) {
+async function autoLoadTemplate(formKey, forceFresh = false) {
   const pill = document.getElementById("tplStatus");
   const cfg = FORM_DEFS[formKey];
+  if (forceFresh) delete templateCache[formKey];
   if (templateCache[formKey]) { pill.textContent = "✅ Template Ready"; pill.className = "status-pill"; return; }
   pill.textContent = "⏳ Loading template…"; pill.className = "status-pill warn";
   try {
-    const res = await fetch(cfg.templatePath);
+    const isOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+    let res;
+    if (forceFresh && isOnline) {
+      try {
+        res = await fetch(`${cfg.templatePath}?t=${Date.now()}`, { cache: "no-store" });
+      } catch {
+        res = await fetch(cfg.templatePath);
+      }
+    } else if (isOnline) {
+      res = await fetch(cfg.templatePath, { cache: "no-cache" });
+    } else {
+      res = await fetch(cfg.templatePath);
+    }
     if (!res.ok) throw new Error("HTTP " + res.status);
     templateCache[formKey] = new Uint8Array(await res.arrayBuffer());
     pill.textContent = "✅ Template Ready"; pill.className = "status-pill";
@@ -2048,6 +2435,21 @@ document.getElementById("importPdfInput").onchange = async (e) => {
           }
           metaHits++;
           continue;
+        }
+
+        if (cfg.type === "batch_l1" && cfg.sigBoxes) {
+          const sigKey = matchMetaBox(it, cfg.sigBoxes);
+          if (sigKey === "leader") {
+            appendImportedField(newMeta, "sigLeader", it.text, false);
+            newMeta.sigLeaderUseName = true;
+            metaHits++;
+            continue;
+          } else if (sigKey === "verifier") {
+            appendImportedField(newMeta, "sigVerifier", it.text, false);
+            newMeta.sigVerifierUseName = true;
+            metaHits++;
+            continue;
+          }
         }
 
         const rIdx = matchRowIndex(it, rowBands);
@@ -2651,9 +3053,32 @@ document.getElementById("btnCopySettingsJson").onclick = async () => {
   catch { showToast("Copy failed.", "error"); }
 };
 
+// Online-aware form reset: reloads latest settings, template PDF, and checks for app updates when internet is available
+async function checkForServiceWorkerUpdate() {
+  if (!("serviceWorker" in navigator) || navigator.onLine === false) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update();
+  } catch {}
+}
+
+async function resetFormToFresh(formKey) {
+  if (!formKey || !FORM_DEFS[formKey]) return;
+  const isOnline = typeof navigator === "undefined" || navigator.onLine !== false;
+  if (isOnline) {
+    await syncGlobalSettings(true);
+    checkForServiceWorkerUpdate();
+  }
+  openEditor(formKey, true, false, isOnline);
+  showToast(
+    isOnline ? "Form reset with latest updates & today's date!" : "Form reset to today's date (offline mode).",
+    "success"
+  );
+}
+
 // Resume / New modal
 document.getElementById("btnResumeContinue").onclick = () => { document.getElementById("resumeModal").classList.remove("open"); if (pendingFormKey) openEditor(pendingFormKey, false); };
-document.getElementById("btnResumeNew").onclick = () => { document.getElementById("resumeModal").classList.remove("open"); if (pendingFormKey) openEditor(pendingFormKey, true); };
+document.getElementById("btnResumeNew").onclick = () => { document.getElementById("resumeModal").classList.remove("open"); if (pendingFormKey) resetFormToFresh(pendingFormKey); };
 document.getElementById("btnCloseResume").onclick = () => document.getElementById("resumeModal").classList.remove("open");
 
 // Preview & Download
@@ -2669,8 +3094,7 @@ document.getElementById("fileNameInput").addEventListener("input", (e) => { if (
 document.getElementById("btnReset").onclick = () => {
   if (!currentFormKey) return;
   if (!confirm(`Reset ${fl(currentFormKey).title} to a fresh blank form?`)) return;
-  openEditor(currentFormKey, true);
-  showToast("Form reset.", "success");
+  resetFormToFresh(currentFormKey);
 };
 
 // Theme Sync (only real theme pickers, NOT other styled selects!)
@@ -2683,6 +3107,7 @@ document.querySelectorAll("[data-theme-picker]").forEach(s => s.onchange = (e) =
 
 const MODAL_IDS = ["resumeModal", "previewModal", "generalSettingsModal", "adminPassModal", "adminModal"];
 function closeAllModals() {
+  closeDateWheelPopover();
   MODAL_IDS.forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.remove("open");
@@ -2740,8 +3165,20 @@ window.addEventListener("popstate", (e) => {
 
   syncGlobalSettings();
 
-  // Register Offline PWA Service Worker
+  // Register Offline PWA Service Worker with automatic update & reload when online
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !swReloading) {
+        swReloading = true;
+        window.location.reload();
+      }
+    });
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        if (navigator.onLine !== false) reg.update().catch(() => {});
+      })
+      .catch(() => {});
   }
 })();

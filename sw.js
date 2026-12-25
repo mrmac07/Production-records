@@ -1,15 +1,15 @@
 // ANBROS Production Records Suite — Offline PWA Service Worker
-const CACHE_NAME = "anbros-suite-v7";
+const CACHE_NAME = "anbros-suite-v8";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./assets/icon.svg",
-  "./css/styles.css?v=7",
-  "./js/forms-config.js?v=7",
-  "./js/pdf-engine.js?v=7",
-  "./js/app.js?v=7",
+  "./css/styles.css?v=8",
+  "./js/forms-config.js?v=8",
+  "./js/pdf-engine.js?v=8",
+  "./js/app.js?v=8",
   "./config/settings.json",
   "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js",
   "./templates/FLUSH%20OUT%20RECORD.pdf",
@@ -24,7 +24,11 @@ const CORE_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.allSettled(CORE_ASSETS.map((url) => cache.add(url)))
+      Promise.allSettled(
+        CORE_ASSETS.map((url) =>
+          cache.add(url.startsWith("http") ? url : new Request(url, { cache: "reload" }))
+        )
+      )
     ).then(() => self.skipWaiting())
   );
 });
@@ -45,8 +49,8 @@ self.addEventListener("fetch", (event) => {
   // Never intercept GitHub API pushes
   if (url.hostname === "api.github.com") return;
 
-  // Cache-first for static PDF templates and pdf-lib CDN
-  if (url.pathname.includes("/templates/") || url.hostname === "unpkg.com") {
+  // Cache-first only for pinned immutable pdf-lib CDN version
+  if (url.hostname === "unpkg.com") {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
@@ -62,13 +66,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Network-first for app files & settings.json so updates appear immediately online, with offline fallback
+  // Network-first (revalidating HTTP cache) for all app files, settings.json, and PDF templates
+  // so updates always appear immediately online without clearing cache, with full offline fallback
+  const freshReq = url.origin === self.location.origin
+    ? new Request(req.url, { cache: "no-cache" })
+    : req;
+
   event.respondWith(
-    fetch(req)
+    fetch(freshReq)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          const cacheKey = url.pathname.includes("/templates/") || url.pathname.endsWith("/settings.json")
+            ? new Request(url.origin + url.pathname)
+            : req;
+          caches.open(CACHE_NAME).then((c) => c.put(cacheKey, copy));
         }
         return res;
       })
