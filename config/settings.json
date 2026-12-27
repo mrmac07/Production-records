@@ -1,5 +1,5 @@
 {
-  "configVersion": 25,
+  "configVersion": 26,
   "formOrder": [
     "pfo",
     "pco",
@@ -293,6 +293,6 @@
     "ignorePrefixes": "GL",
     "batchMinDigits": 2,
     "textColor": "#0077d4",
-    "textWeight": "medium"
+    "textWeight": "normal"
   }
 }
