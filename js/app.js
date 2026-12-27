@@ -335,7 +335,7 @@ function createPfoPcoRow(active, formKey) {
 function createBlankRowForType(type) {
   if (type === "rm_balance") return { sn: "", material: "", lotNo: "", good: "", damage: "", unitWt: pf("rmBal_unitWt"), totalWt: "", location: pf("rmBal_location") || "5P", remarks: pf("rmBal_remarks") };
   if (type === "rm_reject")  return { sn: "", desc: "", groupNo: "", lotNo: "", qty: "", unitWt: pf("rmRej_unitWt"), location: pf("rmRej_location") || "5P", defect: "", action: "" };
-  if (type === "batch_l1")   return { groupNo: "", lotNo: "", desc: "", preWeigh: false, unitWt: pf("batch_unitWt"), qtyBag: "", totalAmt: "" };
+  if (type === "batch_l1")   return { groupNo: "", lotNo: "", desc: "", preWeigh: false, dosing: false, unitWt: pf("batch_unitWt"), qtyBag: "", totalAmt: "" };
   if (type === "fg_reject")  return { sn: "", lotNo: pf("fgRej_lot"), qty: "", unitWt: pf("fgRej_unitWt"), defect: "", action: "" };
   if (type === "overtails")  return { sn: "", date: "", shift: "", unitWt: pf("over_unitWt"), noBag: pf("over_noBag"), action: pf("over_action"), checkedSup: "", psoLot: pf("over_lot"), remarks: pf("over_remarks") };
   return {};
@@ -448,7 +448,7 @@ function getSavedDraftInfo(formKey) {
     const blankRow = createBlankRowForType(cfg.type);
     const filledRows = saved.rows.filter(r => Object.entries(r).some(([k, v]) => {
       if (k === "sn") return false;
-      if (k === "preWeigh") return v === true;
+      if (k === "preWeigh" || k === "dosing") return v === true;
       return String(v || "").trim() !== String(blankRow[k] || "").trim();
     }));
     const metaChanged = Object.entries(saved.meta || {}).some(([k, v]) => {
@@ -1693,8 +1693,10 @@ function renderRmRejectEditor(host, cfg) {
 function computeBatchTotals() {
   let bags = 0, kg = 0;
   formState.rows.forEach(r => {
-    const q = parseFloat(r.qtyBag); if (!isNaN(q)) bags += q;
-    const t = parseFloat(r.totalAmt); if (!isNaN(t)) kg += t;
+    const q = parseFloat(r.qtyBag);
+    if (!isNaN(q) && !r.preWeigh && !r.dosing) bags += q;
+    const t = parseFloat(r.totalAmt);
+    if (!isNaN(t)) kg += t;
   });
   const fmt = (n) => {
     if (!n) return "00";
@@ -1741,13 +1743,13 @@ function renderBatchL1Editor(host, cfg) {
 
     <section class="sheet-card">
       <div class="sheet-header">
-        <div class="meta"><strong>1 Entry = 1 Full Dark Box</strong> (16 boxes/page) &bull; All numbers 2-digit padded &bull; Click <strong>✓</strong> for Pre-weighing</div>
+        <div class="meta"><strong>1 Entry = 1 Full Dark Box</strong> (16 boxes/page) &bull; All numbers 2-digit padded &bull; Click <strong>✓</strong> or <strong>DOSING</strong> (excluded from total bags)</div>
         <div class="hint-bar"><span><kbd>Shift+Enter</kbd> New line inside Lot No.</span></div>
       </div>
       <div class="table-scroll">
-        <table class="record-table" style="min-width:980px;">
+        <table class="record-table" style="min-width:1010px;">
           <colgroup>
-            <col style="width:68px;"><col style="width:170px;"><col style="width:270px;"><col style="width:92px;">
+            <col style="width:68px;"><col style="width:170px;"><col style="width:270px;"><col style="width:116px;">
             <col style="width:92px;"><col style="width:86px;"><col style="width:105px;"><col style="width:44px;">
           </colgroup>
           <thead>
@@ -1794,7 +1796,12 @@ function renderBatchL1Editor(host, cfg) {
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="groupNo" value="${esc(r.groupNo)}" placeholder="${String(idx+1).padStart(2,'0')}" /></td>
       <td><textarea class="cell-textarea" rows="2" data-row="${idx}" data-field="lotNo" placeholder="${ph('batch_lot')}">${esc(r.lotNo)}</textarea></td>
       <td><textarea class="cell-textarea align-left" rows="2" data-row="${idx}" data-field="desc" placeholder="${ph('batch_desc')}">${esc(r.desc)}</textarea></td>
-      <td><button type="button" class="tick-btn ${r.preWeigh ? 'checked' : ''}" data-tick-row="${idx}" title="Toggle Pre-weighing tick">${r.preWeigh ? '✓' : ''}</button></td>
+      <td>
+        <div class="preweigh-cell">
+          <button type="button" class="tick-btn ${r.preWeigh ? 'checked' : ''}" data-tick-row="${idx}" title="Tick ✓ for Pre-weighing (excluded from total bags)">${r.preWeigh ? '✓' : ''}</button>
+          <button type="button" class="dosing-btn ${r.dosing ? 'checked' : ''}" data-dosing-row="${idx}" title="Select DOSING (excluded from total bags)">DOSING</button>
+        </div>
+      </td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="unitWt" value="${esc(r.unitWt)}" placeholder="${ph('batch_unitWt')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="qtyBag" value="${esc(r.qtyBag)}" placeholder="${ph('batch_qty')}" /></td>
       <td><input type="text" class="cell-input" data-row="${idx}" data-field="totalAmt" value="${esc(r.totalAmt)}" placeholder="Auto" /></td>
@@ -1802,6 +1809,13 @@ function renderBatchL1Editor(host, cfg) {
     `;
     tbody.appendChild(tr);
   });
+
+  const refreshBatchTotalsUI = () => {
+    const tot = computeBatchTotals();
+    const bEl = document.getElementById("batchTotalBags"), kEl = document.getElementById("batchTotalKg");
+    if (bEl) bEl.textContent = tot.bags;
+    if (kEl) kEl.textContent = tot.kg;
+  };
 
   const chkRange = document.getElementById("chkUseBatchRange");
   if (chkRange) {
@@ -1846,10 +1860,32 @@ function renderBatchL1Editor(host, cfg) {
   document.querySelectorAll("[data-tick-row]").forEach(btn => {
     btn.onclick = () => {
       const idx = parseInt(btn.dataset.tickRow, 10);
-      formState.rows[idx].preWeigh = !formState.rows[idx].preWeigh;
+      const next = !formState.rows[idx].preWeigh;
+      formState.rows[idx].preWeigh = next;
+      if (next) formState.rows[idx].dosing = false;
       saveFormState();
-      btn.classList.toggle("checked", formState.rows[idx].preWeigh);
-      btn.textContent = formState.rows[idx].preWeigh ? "✓" : "";
+      btn.classList.toggle("checked", next);
+      btn.textContent = next ? "✓" : "";
+      const dBtn = document.querySelector(`[data-dosing-row="${idx}"]`);
+      if (dBtn) dBtn.classList.toggle("checked", Boolean(formState.rows[idx].dosing));
+      refreshBatchTotalsUI();
+    };
+  });
+
+  document.querySelectorAll("[data-dosing-row]").forEach(btn => {
+    btn.onclick = () => {
+      const idx = parseInt(btn.dataset.dosingRow, 10);
+      const next = !formState.rows[idx].dosing;
+      formState.rows[idx].dosing = next;
+      if (next) formState.rows[idx].preWeigh = false;
+      saveFormState();
+      btn.classList.toggle("checked", next);
+      const tBtn = document.querySelector(`[data-tick-row="${idx}"]`);
+      if (tBtn) {
+        tBtn.classList.toggle("checked", Boolean(formState.rows[idx].preWeigh));
+        tBtn.textContent = formState.rows[idx].preWeigh ? "✓" : "";
+      }
+      refreshBatchTotalsUI();
     };
   });
 
@@ -1865,10 +1901,7 @@ function renderBatchL1Editor(host, cfg) {
         if (tEl) tEl.value = amt;
       }
     }
-    const tot = computeBatchTotals();
-    const bEl = document.getElementById("batchTotalBags"), kEl = document.getElementById("batchTotalKg");
-    if (bEl) bEl.textContent = tot.bags;
-    if (kEl) kEl.textContent = tot.kg;
+    refreshBatchTotalsUI();
   });
 }
 
@@ -2457,7 +2490,13 @@ document.getElementById("importPdfInput").onchange = async (e) => {
         if (rIdx >= 0 && colKey) {
           rowTouched[rIdx] = true;
           if (cfg.type === "batch_l1" && colKey === "preWeigh") {
-            rowSlots[rIdx].preWeigh = true;
+            if (/dosing/i.test(it.text)) {
+              rowSlots[rIdx].dosing = true;
+              rowSlots[rIdx].preWeigh = false;
+            } else {
+              rowSlots[rIdx].preWeigh = true;
+              rowSlots[rIdx].dosing = false;
+            }
           } else {
             appendImportedField(rowSlots[rIdx], colKey, it.text, multilineCols.has(colKey));
           }

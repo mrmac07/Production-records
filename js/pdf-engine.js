@@ -632,6 +632,7 @@ const PdfEngine = (() => {
       if (idx >= cfg.boxYs.length) return;
       const hasData = [r.groupNo, r.lotNo, r.desc, r.qtyBag, r.totalAmt].some(v => String(v || "").trim())
         || r.preWeigh
+        || r.dosing
         || hasNonDefault(r.unitWt, defUnitWt);
       if (!hasData) return;
 
@@ -639,7 +640,8 @@ const PdfEngine = (() => {
       const yMid = (y0 + y1) / 2;
 
       w.addText(col.groupNo[0], y0, col.groupNo[1], yMid, pad2Num(r.groupNo), { fontSize: rowFs, align: "center" });
-      if (r.preWeigh) w.addCheckmark(col.preWeigh[0], y0, col.preWeigh[1], yMid);
+      if (r.dosing) w.addText(col.preWeigh[0], y0, col.preWeigh[1], yMid, "DOSING", { fontSize: Math.min(rowFs, 10.5), align: "center" });
+      else if (r.preWeigh) w.addCheckmark(col.preWeigh[0], y0, col.preWeigh[1], yMid);
       w.addText(col.unitWt[0], y0, col.unitWt[1], yMid, pad2Num(r.unitWt), { fontSize: rowFs, align: "center" });
       w.addText(col.qtyBag[0], y0, col.qtyBag[1], yMid, pad2Num(r.qtyBag), { fontSize: rowFs, align: "center" });
       w.addText(col.totalAmt[0], y0, col.totalAmt[1], yMid, pad2Num(r.totalAmt), { fontSize: rowFs, align: "center" });
@@ -653,7 +655,7 @@ const PdfEngine = (() => {
       else w.addText(col.desc[0], y0, col.desc[1], y1, r.desc, { fontSize: Math.min(rowFs, 10.5), align: "left", vAlign: "top", padX: 3.5, padTop: 2.2, wrap: true, leadingFactor: 1.32 });
 
       const q = parseFloat(r.qtyBag), t = parseFloat(r.totalAmt);
-      if (!isNaN(q)) { totalBags += q; anyTotals = true; }
+      if (!isNaN(q) && !r.preWeigh && !r.dosing) { totalBags += q; anyTotals = true; }
       if (!isNaN(t)) { totalKg += t; anyTotals = true; }
     });
 

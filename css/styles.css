@@ -937,9 +937,15 @@ table.record-table thead {
 }
 .cell-textarea { resize: vertical; line-height: 1.25; }
 
-/* Tick button for Pre-weighing */
+/* Tick & DOSING buttons for Pre-weighing */
+.preweigh-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
 .tick-btn {
-  width: 34px;
+  width: 30px;
   height: 30px;
   border-radius: 8px;
   border: 1.5px solid var(--border);
@@ -954,6 +960,31 @@ table.record-table thead {
   transition: all 0.12s;
 }
 .tick-btn.checked {
+  background: var(--fill-color);
+  border-color: var(--fill-color);
+  color: #fff;
+}
+.dosing-btn {
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s;
+}
+.dosing-btn:hover,
+.tick-btn:hover {
+  border-color: var(--accent);
+}
+.dosing-btn.checked {
   background: var(--fill-color);
   border-color: var(--fill-color);
   color: #fff;

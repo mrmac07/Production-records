@@ -1,15 +1,15 @@
 // ANBROS Production Records Suite — Offline PWA Service Worker
-const CACHE_NAME = "anbros-suite-v8";
+const CACHE_NAME = "anbros-suite-v9";
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./assets/icon.svg",
-  "./css/styles.css?v=8",
-  "./js/forms-config.js?v=8",
-  "./js/pdf-engine.js?v=8",
-  "./js/app.js?v=8",
+  "./css/styles.css?v=9",
+  "./js/forms-config.js?v=9",
+  "./js/pdf-engine.js?v=9",
+  "./js/app.js?v=9",
   "./config/settings.json",
   "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js",
   "./templates/FLUSH%20OUT%20RECORD.pdf",
