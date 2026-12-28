@@ -1,5 +1,5 @@
 {
-  "configVersion": 26,
+  "configVersion": 27,
   "formOrder": [
     "pfo",
     "pco",
@@ -181,7 +181,7 @@
     "woPrefix": "PRD26-0",
     "lotPrefix": "PFO-",
     "powderName": "SWP",
-    "lotNo": "A8453H",
+    "lotNo": "A8453G",
     "unitWt": "25",
     "remarks": "Others, Keep in 5P. Reserved for micro test."
   },
@@ -189,7 +189,7 @@
     "woPrefix": "PRD26-0",
     "lotPrefix": "PCO-",
     "powderName": "SWP",
-    "lotNo": "A8453H",
+    "lotNo": "A8453G",
     "unitWt": "25",
     "remarks": "Others, Keep in 5P. Reserved for next flush out."
   },
